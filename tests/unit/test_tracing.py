@@ -133,7 +133,7 @@ def test_off_no_langsmith_call_same_result(langsmith_must_not_run):
     trace: list = []
     out = run_agent("READ_ONLY_CHAT", payload, llm=FakeLLM(behavior="tool_call"), tools=core_agent.FAKE_TOOLS,
                     trace=trace)
-    assert set(out) == {"answer", "refused"} and out["refused"] is False
+    assert set(out) == {"answer", "refused", "sources"} and out["refused"] is False
     assert not any(t["step"] == "trace" for t in trace)
     assert tracing.run_url() is None and tracing.current_run() is None
 
@@ -224,7 +224,7 @@ def test_on_trace_tree_and_url(langsmith_on):
     trace: list = []
     out = run_agent("READ_ONLY_CHAT", {"question": "Kem tươi còn bao nhiêu?"}, llm=FakeLLM(behavior="tool_call"),
                     tools=core_agent.FAKE_TOOLS, trace=trace, meta={"user": "quanly"})
-    assert set(out) == {"answer", "refused"}  # không đổi kết quả trả về
+    assert set(out) == {"answer", "refused", "sources"}  # không đổi kết quả trả về
     root = langsmith_on[0]
     assert root.name == "READ_ONLY_CHAT" and root.parent is None
     assert root.metadata["mode"] == "READ_ONLY_CHAT" and root.metadata["user"] == "quanly"

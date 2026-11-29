@@ -2,7 +2,11 @@
 
 Chủ file: Mai Anh (M04, MA2). Chữ ký hàm: xem docs/contracts.md mục 10.
 
-    ask_chat(question, user, history=None, llm=None) -> {"answer": str, "refused": bool, "fallback": bool}
+    ask_chat(question, user, history=None, llm=None)
+        -> {"answer": str, "refused": bool, "fallback": bool, "sources": [{"doc", "title"}]}
+
+- sources (v2 – MA5, giao ước G5): tài liệu quy định mà câu trả lời trích "(Nguồn: <title>)", chỉ lấy từ kết quả
+  search_policy thật sự trả về trong lượt; không dùng tài liệu thì [].
 
 - history: các lượt hỏi đáp trước trong phiên, dạng [{"question", "answer", "refused"}]
   (đúng như st.session_state["chat_history"] của app.py). Chỉ 4 lượt gần nhất, mỗi câu ≤ 300 ký tự
@@ -89,12 +93,12 @@ def ask_chat(question: str, user: Any, history: Any = None, llm: Any = None) -> 
 
     if not text:
         _log(user, "CHAT_REFUSED", {"reason": "EMPTY", "question": ""})
-        return {"answer": MSG_EMPTY, "refused": True, "fallback": False}
+        return {"answer": MSG_EMPTY, "refused": True, "fallback": False, "sources": []}
 
     if len(text) > MAX_QUESTION_CHARS:
         _log(user, "CHAT_REFUSED", {"reason": "TOO_LONG", "length": len(text),
                                     "question": text[:_DETAIL_LIMIT]})
-        return {"answer": MSG_TOO_LONG, "refused": True, "fallback": False}
+        return {"answer": MSG_TOO_LONG, "refused": True, "fallback": False, "sources": []}
 
     turns = clean_history(history)
     trace: list[dict] = []
@@ -105,12 +109,14 @@ def ask_chat(question: str, user: Any, history: Any = None, llm: Any = None) -> 
         "answer": str(result.get("answer", "")),
         "refused": bool(result.get("refused", False)),
         "fallback": summary["fallback"] is not None,
+        "sources": [{"doc": src.get("doc"), "title": src.get("title")} for src in result.get("sources") or []],
     }
 
     detail = {
         "question": text[:_DETAIL_LIMIT],
         "answer": answer["answer"][:_DETAIL_LIMIT],
         "history_turns": len(turns),
+        "sources": [src["doc"] for src in answer["sources"]],
         **summary,
     }
     if answer["fallback"]:
