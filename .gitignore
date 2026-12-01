@@ -5,3 +5,4 @@ __pycache__/
 .pytest_cache/
 data/bakery.db
 outbox/*.csv
+data/policy_index.json
