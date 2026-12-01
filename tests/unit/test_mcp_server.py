@@ -114,11 +114,16 @@ def test_every_read_tool_matches_direct_call(db, name, args):
     assert via_mcp == _same_json(agent_tools.READ_TOOLS[name](**args))
 
 
-def test_search_policy_not_ready():
-    assert not hasattr(agent_tools, "search_policy")  # đổi khi agent/tools.py có hàm thật
-    is_error, result = _call("search_policy", {"query": "bảo quản kem tươi"})
+def test_search_policy_via_mcp_equals_direct_call(tmp_path, monkeypatch):
+    """QA5: search_policy là hàm thật của agent.tools (hết NOT_READY). BM25, không mạng, chỉ mục ở thư mục tạm."""
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    monkeypatch.setenv("POLICY_INDEX_PATH", str(tmp_path / "policy_index.json"))
+    assert server.mcp._tool_objects["search_policy"].fn is agent_tools.search_policy
+    args = {"query": "bảo quản kem tươi"}
+    is_error, result = _call("search_policy", args)
     assert is_error is False
-    assert result["ok"] is False and result["error_code"] == "NOT_READY" and result["message"]
+    assert result == _same_json(agent_tools.search_policy(**args))
+    assert result["ok"] is True and result["retriever"] == "bm25" and result["results"]
 
 
 # ---------- Tham số sai: ok:false, không raise, không treo ----------
