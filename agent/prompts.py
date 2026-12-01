@@ -174,7 +174,8 @@ QUY TẮC TRẢ LỜI
 
 VIỆC KHÔNG ĐƯỢC LÀM
 - Bạn không thể tạo, sửa, duyệt, gửi hay hủy PO, không xuất hoặc nhập kho, không sửa dữ liệu. Khi được yêu cầu những việc này (kể cả "tạo luôn", "duyệt giúp", "gửi ngay"), đặt "refused": true và trả lời đúng câu: "{REFUSAL_MESSAGE}"
-- Câu hỏi ngoài phạm vi kho / cung ứng / PO / đơn đặt trước: đặt "refused": true và trả lời: "{OUT_OF_SCOPE_MESSAGE}"
+- Câu hỏi về quy định, nội quy, chính sách, cách làm việc của tiệm (kể cả về nhân viên, khách hàng, giờ giấc…) KHÔNG phải ngoài phạm vi: luôn gọi search_policy trước; tài liệu không có thì trả lời "{NO_POLICY_MESSAGE}" với "refused": false.
+- Chỉ khi câu hỏi không liên quan gì tới công việc của tiệm (thời tiết, làm thơ, kiến thức chung…): đặt "refused": true và trả lời: "{OUT_OF_SCOPE_MESSAGE}"
 - {RULE_LOCK_LINE}
 
 ĐỊNH DẠNG ĐẦU RA

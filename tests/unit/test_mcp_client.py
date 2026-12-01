@@ -338,3 +338,19 @@ def test_prompt_mentions_policy_rules():
     assert "search_policy" in READ_ONLY_CHAT_PROMPT
     assert "(Nguồn: <title>)" in READ_ONLY_CHAT_PROMPT
     assert NO_POLICY_MESSAGE in READ_ONLY_CHAT_PROMPT and "chưa có quy định" in NO_POLICY_MESSAGE
+
+
+def test_citation_title_with_parentheses():
+    """MA6 – Evals P07: tên tài liệu có ngoặc "(PO)" vẫn nhận đúng nguồn."""
+    results = [{"tool_name": "search_policy", "result": {"ok": True, "retriever": "bm25", "results": [
+        {"doc": "quy_trinh_po.md", "title": "Quy trình đơn đặt hàng (PO) – Hủy PO", "text": "...", "score": 2.0}]}}]
+    answer = "PO đã gửi thì không hủy, gọi nhà cung cấp (Nguồn: Quy trình đơn đặt hàng (PO) – Hủy PO)."
+    sources, unknown = core_agent._cited_sources(answer, results)
+    assert sources == [{"doc": "quy_trinh_po.md", "title": "Quy trình đơn đặt hàng (PO) – Hủy PO"}]
+    assert unknown == []
+    assert core_agent._citations("a (Nguồn: X (Y); Z) b (Nguồn: W)") == ["X (Y); Z", "W"]
+
+
+def test_prompt_policy_questions_not_out_of_scope():
+    """MA6 – Evals P09–P11: hỏi quy định nhân sự/khách hàng phải tra search_policy, không từ chối ngoài phạm vi."""
+    assert "KHÔNG phải ngoài phạm vi" in READ_ONLY_CHAT_PROMPT
