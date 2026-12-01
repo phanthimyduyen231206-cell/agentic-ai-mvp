@@ -654,7 +654,20 @@ def _chat_message(question: str, history: list[dict]) -> str:
     return "\n".join(lines) + f"\n\n{CURRENT_QUESTION_HEADER} {question}"
 
 
-_CITE_RE = re.compile(r"\(\s*Nguồn\s*:\s*([^()]+?)\s*\)", re.IGNORECASE)
+_CITE_START_RE = re.compile(r"\(\s*Nguồn\s*:", re.IGNORECASE)
+
+
+def _citations(answer: str) -> list[str]:
+    """Nội dung trong mỗi "(Nguồn: …)". Đếm ngoặc lồng nhau vì tên tài liệu có thể có ngoặc,
+    vd "(Nguồn: Quy trình đơn đặt hàng (PO) – Hủy PO)" (Evals P07, MA6)."""
+    found = []
+    for m in _CITE_START_RE.finditer(answer or ""):
+        depth, i = 1, m.end()
+        while i < len(answer) and depth:
+            depth += {"(": 1, ")": -1}.get(answer[i], 0)
+            i += 1
+        found.append(answer[m.end():i - 1 if depth == 0 else i].strip())
+    return found
 
 
 def _norm_source(text: str) -> str:
@@ -678,7 +691,7 @@ def _cited_sources(answer: str, tool_results: list[dict]) -> tuple[list[dict], l
     results = _policy_results(tool_results)
     sources: list[dict] = []
     unknown: list[str] = []
-    for group in _CITE_RE.findall(answer or ""):
+    for group in _citations(answer):
         for cited in re.split(r"[;,]", group):
             key = _norm_source(cited)
             if not key:
