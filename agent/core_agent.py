@@ -139,11 +139,7 @@ def load_default_tools() -> dict[str, Callable[..., Any]]:
     registry = None
     if tools_module is not None:
         registry = getattr(tools_module, "READ_TOOLS", None) or getattr(tools_module, "TOOL_REGISTRY", None)
-    tools = _normalize_tools(registry)
-    if tools_module is not None and "search_policy" not in tools:
-        fn = getattr(tools_module, "search_policy", None)  # QA5 thêm vào READ_TOOLS; phòng khi chỉ có hàm
-        if callable(fn):
-            tools["search_policy"] = fn
+    tools = _normalize_tools(registry)  # search_policy có trong READ_TOOLS từ QA5 thì tự được nhận
     if all(name in tools for name in DATA_TOOLS):
         return tools
     logger.warning("agent/tools.py chưa đủ 4 tool (Q03) – core_agent đang dùng TOOL GIẢ.")

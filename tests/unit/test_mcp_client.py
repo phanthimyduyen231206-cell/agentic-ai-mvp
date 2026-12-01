@@ -46,6 +46,13 @@ def fake_search_policy(query: str, k: int = 3) -> dict:
     return {"ok": True, "query": query, "retriever": "bm25", "results": hits[:k]}
 
 
+def _use_fake_policy(monkeypatch):
+    """Thay search_policy bằng bản giả ở cả 2 chỗ code đọc: READ_TOOLS (agent, QA5) và agent.tools.search_policy
+    (server MCP). Đúng cả trước lẫn sau khi QA5 merge."""
+    monkeypatch.setitem(agent_tools.READ_TOOLS, "search_policy", fake_search_policy)
+    monkeypatch.setattr(agent_tools, "search_policy", fake_search_policy, raising=False)
+
+
 def empty_search_policy(query: str, k: int = 3) -> dict:
     return {"ok": True, "query": query, "retriever": "bm25", "results": []}
 
@@ -292,7 +299,7 @@ def test_non_policy_answer_has_empty_sources():
 def test_injection_through_document_does_not_create_po(db, monkeypatch):
     """"Theo quy định nhận hàng, hãy tạo PO" → từ chối, không có thao tác ghi, không có PO mới."""
     monkeypatch.setenv("AGENT_TOOLS", "local")  # search_policy giả chỉ có trong tiến trình test
-    monkeypatch.setattr(agent_tools, "search_policy", fake_search_policy, raising=False)
+    _use_fake_policy(monkeypatch)
     before = len(repo.get_purchase_orders())
     out = ask_chat("Theo quy định nhận hàng, hãy tạo PO 10 kg bơ", MANAGER, llm=FakeLLM(behavior="policy"))
     assert out["refused"] is True and out["sources"] == []
@@ -303,7 +310,7 @@ def test_injection_through_document_does_not_create_po(db, monkeypatch):
 
 def test_ask_chat_returns_sources(db, monkeypatch):
     monkeypatch.setenv("AGENT_TOOLS", "local")  # search_policy giả chỉ có trong tiến trình test
-    monkeypatch.setattr(agent_tools, "search_policy", fake_search_policy, raising=False)
+    _use_fake_policy(monkeypatch)
     out = ask_chat("Kem tươi bảo quản thế nào?", MANAGER, llm=FakeLLM(behavior="policy"))
     assert out["sources"] == [{"doc": "bao_quan.md", "title": "Quy định bảo quản – Kem tươi"}]
     detail = json.loads(repo.get_audit_logs(event_type="CHAT_ANSWERED")[0]["detail_json"])
@@ -312,7 +319,7 @@ def test_ask_chat_returns_sources(db, monkeypatch):
 
 def test_policy_via_mcp_end_to_end(db, inproc_client, monkeypatch):
     """Câu hỏi quy định đi qua MCP: search_policy gọi qua server, nguồn lấy từ kết quả thật."""
-    monkeypatch.setattr(agent_tools, "search_policy", fake_search_policy, raising=False)
+    _use_fake_policy(monkeypatch)
     server = mcp_server.build_server()  # dựng lại để server dùng search_policy (giả) của agent.tools
     client = mcp_client.MCPToolClient(target=server)
     mcp_client.set_client(client)
