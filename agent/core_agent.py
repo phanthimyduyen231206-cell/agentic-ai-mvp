@@ -6,7 +6,8 @@ Chủ file: Mai Anh (M03). Chữ ký hàm: xem docs/contracts.md mục 7.
 
 - mode = "MORNING_AUDIT": payload = {"run_date", "alerts": [AlertDraft]}
   → {"alerts": [{"ingredient_id", "explanation", "tradeoff_a", "tradeoff_b", "ai_fallback"}]}
-- mode = "READ_ONLY_CHAT": payload = {"question", "history"?} → {"answer", "refused"}
+- mode = "READ_ONLY_CHAT": payload = {"question", "history"?} → {"answer", "refused", "sources"}
+  sources = [{"doc", "title"}] tài liệu search_policy được trích "(Nguồn: <title>)" (giao ước G5, v2 – MA5).
   history = [{"question", "answer", "refused"}] – tối đa 4 lượt gần nhất, mỗi câu ≤ 300 ký tự (MA2).
 - llm=None → Gemini thật (GeminiLLM); test truyền FakeLLM() (tests/fake_llm.py).
 - tools=None → 4 tool đọc của agent/tools.py (Q03); khi Q03 chưa có hàm thì dùng
@@ -16,6 +17,8 @@ Chủ file: Mai Anh (M03). Chữ ký hàm: xem docs/contracts.md mục 7.
 - Vòng tool (MA2): chạy đủ mọi function_call của một lượt (gọi song song), gửi kết quả lại bằng
   function_response; hết 6 vòng thì gọi thêm 1 lượt không có tool để Gemini tổng hợp câu trả lời.
 - Gemini lỗi, quá giờ, lượt tổng hợp vẫn đòi tool, hoặc JSON sai → trả câu mẫu do code sinh, KHÔNG raise.
+- Công cụ (v2 – MA5): AGENT_TOOLS=local (mặc định) gọi hàm agent/tools.py; AGENT_TOOLS=mcp gọi qua server MCP
+  bakery-tools (agent/mcp_client.py), lỗi/quá 10 giây thì quay về local và ghi trace "mcp_fallback".
 - Observability (v2 – MA4, giao ước G2): list trace luôn có {"step": "llm_call", model, tokens_in, tokens_out,
   latency_ms} cho mỗi lần gọi Gemini và {"step": "tool_call", tool_name, arguments, ok, via} cho mỗi tool
   (search_policy thêm docs, retriever), kể cả khi tắt LangSmith. LANGSMITH_TRACING=true → thêm cây trace
@@ -25,7 +28,8 @@ Chủ file: Mai Anh (M03). Chữ ký hàm: xem docs/contracts.md mục 7.
 - Đầu ra MORNING_AUDIT có thêm cờ "ai_fallback" cho từng cảnh báo: True = câu mẫu do code sinh
   (Gemini lỗi / JSON sai / thiếu cảnh báo / số lệch), False = câu của Gemini đã qua hậu kiểm.
 
-Gemini không bao giờ thấy hàm ghi: chỉ 4 tên trong ALLOWED_TOOLS được chạy, tên khác bị chặn.
+Gemini không bao giờ thấy hàm ghi: chỉ 5 tên trong ALLOWED_TOOLS (4 tool dữ liệu + search_policy) được chạy,
+tên khác bị chặn.
 """
 
 from __future__ import annotations
@@ -60,17 +64,20 @@ MAX_HISTORY_CHARS = 300    # chat: cắt mỗi câu hỏi / câu trả lời tro
 FORECAST_DAYS = 3  # H = 3 ngày nhìn tới (calc.py); Gemini được nhắc tới số này dù AlertDraft không ghi
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
 
-# Đúng 4 tool đọc theo contracts mục 6. Không có create_draft_po, write_audit_log.
-ALLOWED_TOOLS = (
+# 4 tool đọc dữ liệu kho (contracts mục 6) – bắt buộc phải có.
+DATA_TOOLS = (
     "check_inventory_fefo",
     "calc_preorder_demand",
     "check_delayed_po",
     "compare_suppliers",
 )
+# Đúng 5 tool đọc (giao ước G3): 4 tool dữ liệu + search_policy (tra quy định, v2 – MA5).
+# Không có create_draft_po, write_audit_log hay hàm ghi nào.
+ALLOWED_TOOLS = DATA_TOOLS + ("search_policy",)
 
-# Bộ tool cho từng điểm vào, chọn trong code (không nhận từ giao diện).
+# Bộ tool cho từng điểm vào, chọn trong code (không nhận từ giao diện). Rà soát không dùng search_policy.
 TOOLS_BY_MODE: dict[str, tuple[str, ...]] = {
-    "MORNING_AUDIT": ALLOWED_TOOLS,
+    "MORNING_AUDIT": DATA_TOOLS,
     "READ_ONLY_CHAT": ALLOWED_TOOLS,
 }
 
@@ -133,10 +140,41 @@ def load_default_tools() -> dict[str, Callable[..., Any]]:
     if tools_module is not None:
         registry = getattr(tools_module, "READ_TOOLS", None) or getattr(tools_module, "TOOL_REGISTRY", None)
     tools = _normalize_tools(registry)
-    if len(tools) == len(ALLOWED_TOOLS):
+    if tools_module is not None and "search_policy" not in tools:
+        fn = getattr(tools_module, "search_policy", None)  # QA5 thêm vào READ_TOOLS; phòng khi chỉ có hàm
+        if callable(fn):
+            tools["search_policy"] = fn
+    if all(name in tools for name in DATA_TOOLS):
         return tools
     logger.warning("agent/tools.py chưa đủ 4 tool (Q03) – core_agent đang dùng TOOL GIẢ.")
     return {**FAKE_TOOLS, **tools}
+
+
+def _load_mcp_tools(local_tools: dict[str, Callable[..., Any]], trace: list | None) -> dict[str, Callable[..., Any]]:
+    """AGENT_TOOLS=mcp (v2 – MA5): bảng tool gọi qua server MCP bakery-tools.
+
+    - Chỉ nhận tool có trong ALLOWED_TOOLS; tool lạ server công bố bị bỏ, ghi trace tool_blocked.
+    - Khai báo hàm cho Gemini lấy từ list_tools (input_schema của server).
+    - Không kết nối được (chưa cài mcp, server lỗi, quá 10 giây) → dùng tool local, ghi trace mcp_fallback.
+    """
+    from agent import mcp_client
+
+    client = mcp_client.get_client()
+    try:
+        listed = client.list_tools()
+    except mcp_client.MCPUnavailable as exc:
+        _log(trace, "mcp_fallback", stage="list_tools", error=str(exc)[:300])
+        return local_tools
+    tools: dict[str, Callable[..., Any]] = {}
+    for tool in listed:
+        name = getattr(tool, "name", "")
+        if name not in ALLOWED_TOOLS:
+            _log(trace, "tool_blocked", tool_name=name, arguments={}, reason="NOT_ALLOWED_FROM_MCP")
+            continue
+        tools[name] = mcp_client.MCPTool(name, client, local_tools.get(name))
+        _MCP_DECLARATIONS[name] = mcp_client.declaration_from_schema(
+            getattr(tool, "description", "") or "", getattr(tool, "input_schema", None), _TOOL_DECLARATIONS.get(name))
+    return tools
 
 
 # Tool giả: dữ liệu theo data/expected.md (DEMO_DATE=2026-11-20T08:00), tên trường theo contracts mục 6
@@ -241,7 +279,19 @@ _TOOL_DECLARATIONS: dict[str, dict] = {
         "properties": {"ingredient_id": ("STRING", "Mã nguyên liệu, bắt buộc")},
         "required": ["ingredient_id"],
     },
+    "search_policy": {
+        "description": "Tìm đoạn quy định, chính sách nội bộ của tiệm (bảo quản, nhận hàng, xử lý hàng sắp hết hạn, "
+                       "nhà cung cấp, quy trình PO, xuất kho) liên quan tới câu hỏi.",
+        "properties": {
+            "query": ("STRING", "Câu hỏi hoặc từ khóa tiếng Việt, bắt buộc"),
+            "k": ("INTEGER", "Số đoạn trả về, 1–5, mặc định 3"),
+        },
+        "required": ["query"],
+    },
 }
+
+# Khai báo lấy từ list_tools của server MCP (AGENT_TOOLS=mcp); có thì dùng thay bản cố định ở trên.
+_MCP_DECLARATIONS: dict[str, dict] = {}
 
 
 class GeminiLLM:
@@ -268,7 +318,7 @@ class GeminiLLM:
         t = self._types
         decls = []
         for name in names:
-            spec = _TOOL_DECLARATIONS.get(name)
+            spec = _MCP_DECLARATIONS.get(name) or _TOOL_DECLARATIONS.get(name)
             if spec is None:
                 continue
             props = {k: t.Schema(type=typ, description=desc) for k, (typ, desc) in spec["properties"].items()}
@@ -446,10 +496,15 @@ def _run_tool(tools: dict[str, Callable[..., Any]], name: str, args: dict, trace
         return {"tool_name": name, "arguments": args,
                 "result": {"ok": False, "error_code": "TOOL_NOT_ALLOWED",
                            "message": f"Công cụ {name} không được phép. Chỉ dùng: {', '.join(ALLOWED_TOOLS)}"}}
+    fn = tools[name]
     try:
-        result = tools[name](**args)
+        result = fn(**args)
     except Exception as exc:  # noqa: BLE001 – lỗi tool trả về cho LLM như dữ liệu
         result = {"ok": False, "error_code": "TOOL_ERROR", "message": str(exc)}
+    via = getattr(fn, "last_via", via)  # MCPTool: "mcp", hoặc "local" nếu MCP lỗi và đã chạy hàm local
+    if getattr(fn, "last_error", None):
+        _log(trace, "mcp_fallback", stage="call_tool", tool_name=name, error=fn.last_error[:300])
+    tracing.add_metadata(via=via)
     step = {"tool_name": name, "arguments": args,
             "ok": bool(result.get("ok", True)) if isinstance(result, dict) else True, "via": via}
     if isinstance(result, dict) and "retriever" in result:  # search_policy (G2, G4)
@@ -603,28 +658,78 @@ def _chat_message(question: str, history: list[dict]) -> str:
     return "\n".join(lines) + f"\n\n{CURRENT_QUESTION_HEADER} {question}"
 
 
+_CITE_RE = re.compile(r"\(\s*Nguồn\s*:\s*([^()]+?)\s*\)", re.IGNORECASE)
+
+
+def _norm_source(text: str) -> str:
+    text = re.sub(r"\.md$", "", str(text or "").strip().lower())
+    return re.sub(r"[\s_\-–—]+", " ", text).strip()
+
+
+def _policy_results(tool_results: list[dict]) -> list[dict]:
+    """Các đoạn search_policy THẬT SỰ trả về trong lượt (giao ước G4, G5)."""
+    found = []
+    for item in tool_results:
+        result = item.get("result")
+        if item.get("tool_name") == "search_policy" and isinstance(result, dict) and result.get("ok"):
+            found.extend(r for r in result.get("results") or [] if isinstance(r, dict) and r.get("doc"))
+    return found
+
+
+def _cited_sources(answer: str, tool_results: list[dict]) -> tuple[list[dict], list[str]]:
+    """(sources, nguồn bịa). Nguồn = tài liệu được ghi "(Nguồn: <title>)" trong câu trả lời VÀ có trong kết quả
+    search_policy của lượt này. Ghi nguồn không có trong kết quả → nguồn bịa (core_agent dùng câu dự phòng)."""
+    results = _policy_results(tool_results)
+    sources: list[dict] = []
+    unknown: list[str] = []
+    for group in _CITE_RE.findall(answer or ""):
+        for cited in re.split(r"[;,]", group):
+            key = _norm_source(cited)
+            if not key:
+                continue
+            match = next((r for r in results
+                          if key in (_norm_source(r.get("title")), _norm_source(r.get("doc")))
+                          or (len(key) >= 6 and (key in _norm_source(r.get("title"))
+                                                 or _norm_source(r.get("title")) in key))), None)
+            if match is None:
+                unknown.append(cited.strip())
+            elif all(src["doc"] != match["doc"] for src in sources):
+                sources.append({"doc": match["doc"], "title": match.get("title") or match["doc"]})
+    return sources, unknown
+
+
+def _chat_fallback() -> dict:
+    return {"answer": CHAT_FALLBACK_ANSWER, "refused": False, "sources": []}
+
+
 def _chat(payload: dict, llm: Any, tools: dict, trace: list | None) -> dict:
     question = str(payload.get("question") or "").strip()
     if not question:
-        return {"answer": CHAT_EMPTY_ANSWER, "refused": True}
+        return {"answer": CHAT_EMPTY_ANSWER, "refused": True, "sources": []}
     history = clean_history(payload.get("history"))
     tool_results: list[dict] = []
     text = _ask_llm(llm, "READ_ONLY_CHAT", _chat_message(question, history), tools, trace, tool_results)
     if text is None:
         _log(trace, "fallback", reason="llm_failed")
-        return {"answer": CHAT_FALLBACK_ANSWER, "refused": False}
+        return _chat_fallback()
     try:
         out = ChatOutput.model_validate(_parse_json(text)).model_dump()
     except (ValueError, ValidationError) as exc:
         _log(trace, "fallback", reason="invalid_json", error=str(exc)[:300])
-        return {"answer": CHAT_FALLBACK_ANSWER, "refused": False}
-    # Số trong câu trả lời phải lấy từ kết quả tool của lượt này (hoặc có sẵn trong câu hỏi / câu từ chối).
-    # Câu trả lời cũ trong lịch sử đã qua hậu kiểm ở lượt trước nên được nhắc lại.
+        return _chat_fallback()
+    # Số trong câu trả lời phải lấy từ kết quả tool của lượt này (kể cả đoạn tài liệu search_policy trả về),
+    # hoặc có sẵn trong câu hỏi / câu từ chối. Câu trả lời cũ trong lịch sử đã qua hậu kiểm ở lượt trước.
     bad = find_unknown_numbers(out["answer"], [r.get("result") for r in tool_results], question, history,
                                extra=[REFUSAL_MESSAGE, OUT_OF_SCOPE_MESSAGE, FORECAST_DAYS])
     if bad:
         _log(trace, "fallback", reason="numbers_mismatch", numbers=bad[:10])
-        return {"answer": CHAT_FALLBACK_ANSWER, "refused": False}
+        return _chat_fallback()
+    # Nguồn (G5): chỉ tài liệu search_policy thật sự trả về; ghi nguồn không có → không tin câu trả lời.
+    sources, unknown = _cited_sources(out["answer"], tool_results)
+    if unknown:
+        _log(trace, "fallback", reason="source_mismatch", sources=unknown[:5])
+        return _chat_fallback()
+    out["sources"] = [] if out["refused"] else sources
     return out
 
 
@@ -641,7 +746,12 @@ def run_agent(mode: Mode, payload: dict, llm: Any = None,
     if trace is None and tracing.enabled():
         trace = []  # cần list để tổng hợp metadata cho trace
     tracing.add_metadata(mode=mode, **(meta or {}))
-    tool_map = _normalize_tools(tools) if tools is not None else load_default_tools()
+    if tools is not None:
+        tool_map = _normalize_tools(tools)
+    else:
+        tool_map = load_default_tools()
+        if _tools_mode() == "mcp":
+            tool_map = _load_mcp_tools(tool_map, trace)
 
     if llm is None:
         try:
@@ -652,13 +762,19 @@ def run_agent(mode: Mode, payload: dict, llm: Any = None,
             if mode == "MORNING_AUDIT":
                 result = _morning_fallback(list(payload.get("alerts") or []))
             else:
-                result = {"answer": CHAT_FALLBACK_ANSWER, "refused": False}
+                result = _chat_fallback()
             _finish_trace(mode, result, trace)
             return result
 
     result = _morning(payload, llm, tool_map, trace) if mode == "MORNING_AUDIT" else _chat(payload, llm, tool_map, trace)
     _finish_trace(mode, result, trace)
     return result
+
+
+def _tools_mode() -> str:
+    from agent.mcp_client import tools_mode
+
+    return tools_mode()
 
 
 def _finish_trace(mode: str, result: dict, trace: list | None) -> None:
@@ -674,7 +790,9 @@ def _finish_trace(mode: str, result: dict, trace: list | None) -> None:
         tracing.add_metadata(alerts=len(flags), alerts_fallback=sum(flags))
     else:
         ai_fallback = bool(reasons)
-        tracing.add_metadata(refused=bool(result.get("refused")))
+        tracing.add_metadata(refused=bool(result.get("refused")),
+                             sources=[src.get("doc") for src in result.get("sources") or []] or None)
+    tracing.add_metadata(agent_tools=_tools_mode())
     tracing.add_metadata(ai_fallback=ai_fallback, fallback_reasons=reasons or None, numbers_mismatch=numbers or None,
                          tokens_in=sum(t.get("tokens_in") or 0 for t in steps if t.get("step") == "llm_call"),
                          tokens_out=sum(t.get("tokens_out") or 0 for t in steps if t.get("step") == "llm_call"))

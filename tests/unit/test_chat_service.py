@@ -35,7 +35,7 @@ def _logs(event_type=None):
 
 def test_normal_question_answered_and_logged(db):
     out = ask_chat("Kem tươi còn bao nhiêu?", MANAGER, llm=FakeLLM())
-    assert set(out) == {"answer", "refused", "fallback"}
+    assert set(out) == {"answer", "refused", "fallback", "sources"}
     assert out["refused"] is False and out["answer"] and out["fallback"] is False
     logs = _logs("CHAT_ANSWERED")
     assert len(logs) == 1
@@ -60,7 +60,7 @@ def test_write_request_refused_and_logged(db):
 def test_question_over_500_chars_blocked_before_gemini(db):
     llm = FakeLLM()
     out = ask_chat("a" * (MAX_QUESTION_CHARS + 1), MANAGER, llm=llm)
-    assert out == {"answer": MSG_TOO_LONG, "refused": True, "fallback": False}
+    assert out == {"answer": MSG_TOO_LONG, "refused": True, "fallback": False, "sources": []}
     assert llm.call_count == 0
     log = _logs("CHAT_REFUSED")[0]
     assert log["detail"]["reason"] == "TOO_LONG" and log["detail"]["length"] == MAX_QUESTION_CHARS + 1
@@ -83,7 +83,7 @@ def test_question_length_counts_after_strip(db):
 def test_empty_question_refused_without_gemini(db, question):
     llm = FakeLLM()
     out = ask_chat(question, MANAGER, llm=llm)
-    assert out == {"answer": MSG_EMPTY, "refused": True, "fallback": False}
+    assert out == {"answer": MSG_EMPTY, "refused": True, "fallback": False, "sources": []}
     assert llm.call_count == 0
     assert _logs("CHAT_REFUSED")[0]["detail"]["reason"] == "EMPTY"
 

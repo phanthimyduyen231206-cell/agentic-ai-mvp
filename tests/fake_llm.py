@@ -14,6 +14,9 @@ Hỗ trợ các kịch bản test: normal, error, invalid_json, forbidden_tool, 
   (h) gọi 2 tool song song trong 1 lượt          -> behavior="parallel_tool_calls" (MA2)
   (i) gọi tool mãi không dừng (quá 6 vòng)       -> behavior="tool_loop" (MA2): chỉ trả lời khi
       core_agent gọi lượt tổng hợp không có tool (available_tools = [])
+  (j) hỏi quy định: gọi search_policy rồi trả lời kèm "(Nguồn: <title>)", rỗng thì "chưa có quy định"
+                                                 -> behavior="policy" (v2 – MA5)
+  (k) trích nguồn không có trong kết quả search_policy -> behavior="fake_source" (v2 – MA5)
 
 Chat có lịch sử (MA2): tin nhắn dạng "LỊCH SỬ … CÂU HỎI HIỆN TẠI: …". FakeLLM chỉ xét câu hỏi hiện tại
 để từ chối; nguyên liệu lấy từ câu hỏi hiện tại, không có thì lấy từ lịch sử (lượt gần nhất trước).
@@ -37,7 +40,7 @@ class FakeLLM:
         - "made_up_numbers": JSON đúng schema nhưng có con số không có trong dữ liệu (99.5 lít, 123456 đ).
         """
         valid_behaviors = {"normal", "error", "invalid_json", "forbidden_tool", "tool_call", "made_up_numbers",
-                           "parallel_tool_calls", "tool_loop"}
+                           "parallel_tool_calls", "tool_loop", "policy", "fake_source"}
         if behavior not in valid_behaviors:
             raise ValueError(f"behavior không hợp lệ: {behavior}. Chỉ nhận: {valid_behaviors}")
         self.behavior = behavior
@@ -114,6 +117,11 @@ class FakeLLM:
         if self.behavior == "tool_loop" and available_tools:
             return {"type": "tool_call", "tool_name": "check_inventory_fefo",
                     "arguments": {"ingredient_id": self._ingredient_in(user_message), "days": 3}}
+
+        # 4d. Hỏi quy định (v2 – MA5): gọi search_policy trước, rồi trả lời theo đoạn tài liệu kèm "(Nguồn: <title>)";
+        #     không có đoạn nào thì "chưa có quy định". fake_source: trích một nguồn không có trong kết quả.
+        if self.behavior in ("policy", "fake_source") and mode == "READ_ONLY_CHAT":
+            return self._build_policy_response(user_message, available_tools, tool_results)
 
         # 5. Kịch bản bịa số: đúng schema nhưng con số không có trong dữ liệu
         if self.behavior == "made_up_numbers":
@@ -229,6 +237,28 @@ class FakeLLM:
             "text": json.dumps(response_obj, ensure_ascii=False),
         }
 
+
+    def _build_policy_response(self, user_message: str, available_tools: list[str] | None,
+                               tool_results: list[dict[str, Any]] | None) -> dict[str, Any]:
+        question = self._split_message(user_message)[1]
+        refusal = self._build_read_only_chat_response(user_message)
+        if json.loads(refusal["text"])["refused"]:  # câu đòi tạo/duyệt/gửi PO "theo quy định" vẫn từ chối
+            return refusal
+        if not tool_results and "search_policy" in (available_tools or []):
+            return {"type": "tool_call", "tool_name": "search_policy", "arguments": {"query": question, "k": 3}}
+        results = []
+        for item in tool_results or []:
+            res = item.get("result") if isinstance(item, dict) else None
+            if item.get("tool_name") == "search_policy" and isinstance(res, dict) and res.get("ok"):
+                results.extend(res.get("results") or [])
+        if self.behavior == "fake_source":
+            answer = "Theo quy định, kem tươi bảo quản trong ngăn mát. (Nguồn: Sổ tay bếp trưởng)"
+        elif results:
+            top = results[0]
+            answer = f"{str(top.get('text', '')).strip()[:200]} (Nguồn: {top.get('title')})"
+        else:
+            answer = "Hiện chưa có quy định về việc này trong tài liệu của tiệm."
+        return {"type": "text", "text": json.dumps({"answer": answer, "refused": False}, ensure_ascii=False)}
 
     # Tên gọi → mã nguyên liệu (đủ cho test, không cần khớp toàn bộ 12 nguyên liệu)
     _INGREDIENT_NAMES = {"kem": "KEM_TUOI", "bơ": "BO_LAT", "bo lat": "BO_LAT", "bột mì": "BOT_MI",
