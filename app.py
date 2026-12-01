@@ -128,6 +128,9 @@ _ISO_DATE = re.compile(r"(?<![\d/])(\d{4})-(\d{2})-(\d{2})(?![\d])")
 _FLOAT_ZERO = re.compile(r"(?<![\d.])(\d+)\.0(?!\d)")
 
 
+_AFTER_COLON = re.compile(r"(:\s+)([a-zàáảãạăằắẳẵặâầấẩẫậđèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵ])")
+
+
 def pretty_text(text):
     """Làm đẹp chữ do Gemini viết, CHỈ để hiển thị (không đổi dữ liệu):
     2026-11-20T20:00:00 -> 20:00 20/11/2026; 2026-11-21 -> 21/11/2026; 10.0 lít -> 10 lít.
@@ -136,6 +139,7 @@ def pretty_text(text):
         return text
     text = _ISO_DATETIME.sub(lambda m: f"{m[4]}:{m[5]} {m[3]}/{m[2]}/{m[1]}", str(text))
     text = _ISO_DATE.sub(lambda m: f"{m[3]}/{m[2]}/{m[1]}", text)
+    text = _AFTER_COLON.sub(lambda m: m[1] + m[2].upper(), text)   # "Lý do: rẻ" -> "Lý do: Rẻ"
     return _FLOAT_ZERO.sub(r"\1", text)
 
 
@@ -455,7 +459,7 @@ def render_issue_view(ingredients, ing_by_id, user):
             "Nguyên liệu", [i["id"] for i in ingredients],
             format_func=lambda x: f"{ing_by_id[x]['name']} ({ing_by_id[x]['unit']})")
         qty = st.number_input("Số lượng xuất", min_value=0.0, value=1.0, step=1.0)
-        submitted = st.form_submit_button("📤 Xuất kho", type="primary")
+        submitted = st.form_submit_button("Xuất kho", type="primary")
     if submitted:
         ing = ing_by_id[ing_id]
 
@@ -504,7 +508,7 @@ def render_po_list_and_receive(ing_by_id, now, user):
             key="recv_use_expiry")
         expiry_date = st.date_input("Hạn dùng", value=now.date() + timedelta(days=7), min_value=now.date(),
                                     key="recv_expiry") if use_expiry else None
-        if st.button("📥 Xác nhận đã nhận đủ hàng", type="primary", key="btn_receive"):
+        if st.button("Xác nhận đã nhận đủ hàng", type="primary", key="btn_receive"):
             po = po_by_id[po_id]
             expiry_dt = datetime.combine(expiry_date, dtime(23, 59, 59)) if expiry_date else None
             run_action(
@@ -560,19 +564,19 @@ def render_options_table(alert):
             "Phương án": o["option"], "NCC": o["sup_name"], "Đơn giá": fmt_money(o["unit_price"]),
             "Số lượng đề xuất": f"{fmt_qty(o['order_qty'])} {unit}", "Tổng tiền": fmt_money(o["total_cost"]),
             "Thời gian giao": f"{o['lead_time_hours']} giờ", "Hàng về lúc": fmt_dt(o["arrival_at"]),
-            "Kịp đơn sớm nhất?": "✅ Kịp" if o["meets_earliest_preorder"] else "❌ Không kịp",
+            "Kịp đơn sớm nhất?": "✅" if o["meets_earliest_preorder"] else "❌",
             "Chênh lệch so với A": f"{o['cost_diff_pct_vs_A']:g}%", "Lý do": pretty_text(o["reason"]),
         })
     show_table(pd.DataFrame(rows))
     cutoff = api.PREORDER_CUTOFF.strftime("%H:%M")
     st.markdown(
-        "**Cách hệ thống chọn phương án** (tính bằng code, không qua AI):\n"
-        "- **A – Rẻ nhất:** tổng tiền thấp nhất; bằng nhau thì chọn NCC giao nhanh hơn.\n"
-        "- **B – Nhanh nhất:** thời gian giao ngắn nhất; bằng nhau thì chọn NCC rẻ hơn. "
+        "**Cách hệ thống chọn phương án:**\n"
+        "- **A – Rẻ nhất:** Tổng tiền thấp nhất; bằng nhau thì chọn NCC giao nhanh hơn.\n"
+        "- **B – Nhanh nhất:** Thời gian giao ngắn nhất; bằng nhau thì chọn NCC rẻ hơn. "
         "Vẫn bằng nhau thì ưu tiên NCC uy tín hơn.\n"
-        "- **Số lượng đề xuất:** đủ để tồn không xuống dưới mức tối thiểu trong 3 ngày tới "
+        "- **Số lượng đề xuất:** Đủ để tồn không xuống dưới mức tối thiểu trong 3 ngày tới "
         "(hoặc tới lúc hàng về nếu giao lâu hơn), làm tròn lên theo MOQ của từng NCC.\n"
-        f"- **Kịp đơn:** hàng về trước {cutoff} ngày giao đơn đặt trước sớm nhất.")
+        f"- **Kịp đơn:** Hàng về trước {cutoff} ngày giao đơn đặt trước sớm nhất.")
 
 
 def render_choice_form(alert, user):
@@ -604,11 +608,11 @@ def render_choice_form(alert, user):
         st.caption(f"MOQ của {opt['sup_name']}: {fmt_qty(moq)} {unit} · "
                    f"Tổng tiền dự kiến: {fmt_money(final_qty * opt['unit_price'])}")
     b1, b2, _ = st.columns([1.4, 1.4, 3])
-    if b1.button("✅ Tạo PO nháp", type="primary", key=f"create_{aid}", disabled=qty <= 0 or moq is None):
+    if b1.button("Tạo PO nháp", type="primary", key=f"create_{aid}", disabled=qty <= 0 or moq is None):
         run_action("tab2", lambda: api.create_draft_po(aid, letter, float(final_qty), user),
                    lambda po_id: f"✅ Đã tạo PO nháp {po_id}. Đã chuyển sang mục «PO cần xử lý» để duyệt.",
                    next_view=("tab2_view", "po"))
-    if b2.button("🚫 Bỏ qua", key=f"dismiss_{aid}"):
+    if b2.button("Bỏ qua", key=f"dismiss_{aid}"):
         run_action("tab2", lambda: api.dismiss_alert(aid, user),
                    f"Đã bỏ qua cảnh báo {alert['ingredient_name']}.")
 
@@ -644,11 +648,11 @@ def render_alert_detail(alert, user):
         parts = []
         for c in alert["causes"]:
             star = "⭐ " if c["code"] == alert["main_cause"] else ""
-            qty_text = f" {fmt_qty(c['qty'])}" if c.get("qty") is not None else ""
+            qty_text = f" **{fmt_qty(c['qty'])} {unit}**" if c.get("qty") is not None else ""
             parts.append(f"{star}{CAUSE_LABELS.get(c['code'], c['code'])}{qty_text}")
-        st.markdown(f"**Nguyên nhân** ({unit}): " + " · ".join(parts))
+        st.markdown("**Nguyên nhân:** " + " · ".join(parts))
         st.markdown(f"Tồn dự kiến **{fmt_qty(alert['projected_stock'])} {unit}** · Tối thiểu "
-                    f"{fmt_qty(alert['min_stock'])} {unit} · Cần bổ sung **{fmt_qty(alert['shortage_qty'])} {unit}**")
+                    f"**{fmt_qty(alert['min_stock'])} {unit}** · Cần bổ sung **{fmt_qty(alert['shortage_qty'])} {unit}**")
         if alert.get("open_po_id"):
             st.warning(f"Nguyên liệu này đang có PO chưa xử lý ({alert['open_po_id']}). "
                        "Hệ thống không đề xuất phương án mới, hãy xử lý PO đó ở mục «PO cần xử lý».")
@@ -678,7 +682,7 @@ def render_alert_detail(alert, user):
     elif status == "OPEN" and alert["options"]:
         render_choice_form(alert, user)
     elif status == "OPEN":
-        if st.button("🚫 Bỏ qua", key=f"dismiss_{alert['alert_id']}"):
+        if st.button("Bỏ qua", key=f"dismiss_{alert['alert_id']}"):
             run_action("tab2", lambda: api.dismiss_alert(alert["alert_id"], user), "Đã bỏ qua cảnh báo.")
     elif status == "SELECTED":
         st.info(f"Đã chọn phương án {alert['selected_option']}, số lượng "
@@ -715,18 +719,18 @@ def render_po_row(po, ing_by_id, user):
         if not is_manager(user):
             b2.caption("🔒 Chờ quản lý")
         elif po["status"] == "DRAFT":
-            if b1.button("✅ Duyệt", type="primary", key=f"approve_{pid}"):
+            if b1.button("Duyệt", type="primary", key=f"approve_{pid}"):
                 run_action("tab2", lambda: api.approve_po(pid, user), f"✅ Đã duyệt {pid}. Có thể gửi PO.")
-            with b2.popover("❌ Từ chối"):
+            with b2.popover("Từ chối"):
                 reason = st.text_input("Lý do (không bắt buộc)", key=f"reason_{pid}")
                 if st.button("Xác nhận từ chối", key=f"reject_{pid}"):
                     run_action("tab2", lambda: api.reject_po(pid, user, reason), f"Đã từ chối {pid}.")
         elif po["status"] == "APPROVED":
             retry = bool(po.get("last_send_error"))
-            if b1.button("🔁 Gửi lại" if retry else "📤 Gửi PO", type="primary", key=f"send_{pid}"):
+            if b1.button("Gửi lại" if retry else "Gửi PO", type="primary", key=f"send_{pid}"):
                 run_action("tab2", lambda: api.send_po(pid, user),
                            lambda path: f"✅ Đã gửi {pid}. File PO: {path}")
-            if b2.button("🗑 Hủy", key=f"cancel_{pid}"):
+            if b2.button("Hủy", key=f"cancel_{pid}"):
                 run_action("tab2", lambda: api.cancel_po(pid, user), f"Đã hủy {pid}.")
         if po.get("last_send_error"):
             st.error(f"Gửi thất bại (lần {po['send_attempts']}): {po['last_send_error']}")
@@ -811,8 +815,8 @@ def render_tab3(user):
     with st.form("chat_form", clear_on_submit=True):
         question = st.text_input("Câu hỏi của bạn", max_chars=500, key="chat_question")
         c1, c2 = st.columns([1, 5])
-        asked = c1.form_submit_button("💬 Hỏi", type="primary")
-        cleared = c2.form_submit_button("🧹 Xóa lịch sử")
+        asked = c1.form_submit_button("Hỏi", type="primary")
+        cleared = c2.form_submit_button("Xóa lịch sử")
     if cleared:
         st.session_state["chat_history"] = []
         st.rerun()
