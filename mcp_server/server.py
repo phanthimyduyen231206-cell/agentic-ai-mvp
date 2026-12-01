@@ -2,10 +2,9 @@
 
 Chủ file: Quỳnh Anh (QA4). Chạy: python -m mcp_server.server
 
-- Tool đọc lấy THẲNG hàm trong agent.tools.READ_TOOLS (không viết lại), nên tên, tham số, kiểu,
-  giá trị mặc định và dict trả về giống hệt hàm gốc (contracts Mục 6). Mô tả tiếng Việt lấy từ
-  agent.tools.TOOL_DECLARATIONS để chỉ có một nguồn.
-- search_policy: dùng agent.tools.search_policy nếu đã có; chưa có thì bản tạm trả NOT_READY.
+- Cả 5 tool đọc (kể cả search_policy, v2 – QA5) lấy THẲNG hàm trong agent.tools.READ_TOOLS (không viết
+  lại), nên tên, tham số, kiểu, giá trị mặc định và dict trả về giống hệt hàm gốc (contracts Mục 6,
+  giao ước G4). Mô tả tiếng Việt lấy từ agent.tools.TOOL_DECLARATIONS để chỉ có một nguồn.
 - Không import po_service, inventory_service, audit_log hay hàm ghi nào; server không có tool ghi.
 - Tham số sai không raise: lỗi kiểm kiểu của MCP (sai kiểu, thiếu tham số bắt buộc) được đổi thành
   {"ok": False, "error_code": "INVALID_ARGUMENT", "message"} ở tầng server, schema giữ nguyên;
@@ -38,22 +37,9 @@ TOOL_NAMES = (
     "search_policy",
 )
 
-_SEARCH_POLICY_DESCRIPTION = (
-    "Tìm đoạn quy định, chính sách của tiệm (bảo quản, nhập hàng, xử lý hàng trễ…) liên quan tới câu hỏi. "
-    "query là câu hỏi hoặc từ khóa tiếng Việt; k là số đoạn trả về, mặc định 3."
-)
-
-
-def search_policy(query: str, k: int = 3) -> dict:
-    """Bản tạm (giao ước G4): agent.tools chưa có search_policy nên chưa tra cứu được."""
-    return {"ok": False, "error_code": "NOT_READY",
-            "message": "Chức năng tra cứu chính sách (search_policy) chưa sẵn sàng."}
-
-
 def _tool_functions() -> dict[str, Any]:
     """{tên: hàm} theo đúng thứ tự TOOL_NAMES. Thiếu tool đọc nào thì báo lỗi ngay lúc khởi động."""
     fns = dict(agent_tools.READ_TOOLS)
-    fns["search_policy"] = getattr(agent_tools, "search_policy", None) or search_policy
     missing = [name for name in TOOL_NAMES if not callable(fns.get(name))]
     if missing:
         raise RuntimeError(f"agent/tools.py thiếu tool: {missing}")
@@ -61,8 +47,7 @@ def _tool_functions() -> dict[str, Any]:
 
 
 def _description(name: str) -> str:
-    spec = agent_tools.TOOL_DECLARATIONS.get(name)
-    return spec["description"] if spec else _SEARCH_POLICY_DESCRIPTION
+    return agent_tools.TOOL_DECLARATIONS[name]["description"]
 
 
 def _error(code: str, message: str) -> dict:

@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from agent import tools  # noqa: E402
-from agent.prompts import READ_ONLY_TOOLS  # noqa: E402
+from agent.prompts import POLICY_TOOL, READ_ONLY_TOOLS  # noqa: E402
 from agent.tools import (  # noqa: E402
     READ_TOOLS,
     TOOL_DECLARATIONS,
@@ -24,6 +24,7 @@ from agent.tools import (  # noqa: E402
     check_delayed_po,
     check_inventory_fefo,
     compare_suppliers,
+    search_policy,
 )
 from data.init_db import init_db  # noqa: E402
 
@@ -59,11 +60,12 @@ def _dump_db(path) -> str:
 
 # ---------- Registry / guardrail (đặc tả Mục 8) ----------
 
-def test_read_tools_has_exactly_four_read_tools():
-    assert tuple(READ_TOOLS) == FOUR
-    assert set(READ_TOOLS) == set(READ_ONLY_TOOLS)  # khớp prompts.py của Mai Anh
-    assert "create_draft_po" not in READ_TOOLS
-    assert "write_audit_log" not in READ_TOOLS
+def test_read_tools_has_exactly_five_read_tools():
+    assert tuple(READ_TOOLS) == FOUR + ("search_policy",)
+    # khớp prompts.py của Mai Anh: 4 tool dữ liệu + POLICY_TOOL
+    assert set(READ_TOOLS) == set(READ_ONLY_TOOLS) | {POLICY_TOOL}
+    for write in ("create_draft_po", "write_audit_log", "issue_stock_fefo", "approve_po", "send_po"):
+        assert write not in READ_TOOLS
     assert all(callable(fn) and fn.__name__ == name for name, fn in READ_TOOLS.items())
 
 
@@ -80,6 +82,7 @@ def test_signatures_match_contracts():
     assert sig(calc_preorder_demand) == {"ingredient_id": None, "days": 3}
     assert sig(check_delayed_po) == {"ingredient_id": None, "days": 3}
     assert sig(compare_suppliers) == {"ingredient_id": inspect.Parameter.empty}
+    assert sig(search_policy) == {"query": inspect.Parameter.empty, "k": 3}
 
 
 def test_declarations_match_signatures():
@@ -97,8 +100,9 @@ def test_declarations_match_signatures():
 def test_gemini_function_declarations_build():
     pytest.importorskip("google.genai")
     decls = tools.get_gemini_function_declarations()
-    assert [d.name for d in decls] == list(FOUR)
+    assert [d.name for d in decls] == list(FOUR) + ["search_policy"]
     assert decls[3].parameters.required == ["ingredient_id"]
+    assert decls[4].parameters.required == ["query"]
 
 
 # ---------- check_inventory_fefo ----------
@@ -335,3 +339,144 @@ def test_tools_called_like_core_agent(db):
     """core_agent gọi tools[name](**args) với args do Gemini sinh."""
     r = READ_TOOLS["check_inventory_fefo"](**{"ingredient_id": "KEM_TUOI", "days": 3})
     assert r["fefo_projection"]["expired_qty"] == pytest.approx(6.0)
+
+
+# ---------- check_delayed_po: sup_name (v2 – QA5) ----------
+
+def _all_pos(r):
+    return r["incoming_pos"] + r["delayed_pos"] + r["overdue_not_yet_flagged"] + r["open_unsent_pos"]
+
+
+def test_delayed_po_every_po_has_sup_name(db):
+    with sqlite3.connect(db) as c:  # đủ cả 4 danh sách: 1 PO sắp về, 1 trễ, 1 quá hạn chưa đánh dấu, 1 DRAFT
+        c.execute("UPDATE purchase_orders SET delivery_status = 'DELAYED' WHERE po_id = 'PO-004'")
+        rows = [("PO-097", "NCC_HOA_TOC", "KEM_TUOI", "SENT", "PENDING", "2026-11-21"),
+                ("PO-098", "NCC_ANH_DUONG", "BOT_MI", "SENT", "PENDING", "2026-11-18"),
+                ("PO-099", "NCC_CHINH", "KEM_TUOI", "DRAFT", None, None)]
+        for po_id, sup, ing, status, delivery, expected in rows:
+            c.execute("""INSERT INTO purchase_orders (po_id, sup_id, ingredient_id, order_qty, unit_price,
+                             total_cost, status, delivery_status, expected_delivery_date, created_by, created_at)
+                         VALUES (?, ?, ?, 4, 1000, 4000, ?, ?, ?, 'test', '2026-11-19T08:00:00')""",
+                      (po_id, sup, ing, status, delivery, expected))
+    r = check_delayed_po()
+    names = {p["po_id"]: p["sup_name"] for p in _all_pos(r)}
+    assert names == {"PO-097": "NCC Hỏa tốc", "PO-004": "NCC Chính", "PO-098": "NCC Ánh Dương",
+                     "PO-099": "NCC Chính"}
+    for key in ("incoming_pos", "delayed_pos", "overdue_not_yet_flagged", "open_unsent_pos"):
+        assert r[key], key
+        for p in r[key]:
+            assert list(p)[:4] == ["po_id", "ingredient_id", "sup_id", "sup_name"]  # sup_name cạnh sup_id
+            assert {"order_qty", "remaining_qty", "status", "delivery_status"} <= set(p)  # trường cũ còn nguyên
+
+
+def test_delayed_po_unknown_supplier_name_is_none(db, monkeypatch):
+    # FK không cho tạo PO với NCC không có trong bảng, nên giả bảng NCC rỗng.
+    monkeypatch.setattr(tools.repository, "get_suppliers", lambda *a, **k: [])
+    r = check_delayed_po("BO_LAT")
+    assert r["ok"] is True
+    assert [(p["po_id"], p["sup_name"]) for p in _all_pos(r)] == [("PO-004", None)]
+
+
+# ---------- search_policy (v2 – QA5, giao ước G4) ----------
+
+@pytest.fixture()
+def policy_env(tmp_path, monkeypatch):
+    """BM25, không mạng: không có GEMINI_API_KEY, chỉ mục ở thư mục tạm (không ghi vào repo)."""
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    index = tmp_path / "policy_index.json"
+    monkeypatch.setenv("POLICY_INDEX_PATH", str(index))
+    return index
+
+
+def test_search_policy_g4_shape(policy_env):
+    r = search_policy("  kem tươi bảo quản thế nào  ")
+    assert set(r) == {"ok", "query", "retriever", "results"}
+    assert r["ok"] is True and r["query"] == "kem tươi bảo quản thế nào" and r["retriever"] == "bm25"
+    assert 1 <= len(r["results"]) <= 3 and r["results"][0]["doc"] == "bao_quan.md"
+    for item in r["results"]:
+        assert set(item) == {"doc", "title", "text", "score"}
+        assert isinstance(item["score"], float) and len(item["text"]) <= 800
+    json.dumps(r, ensure_ascii=False)
+    assert policy_env.exists()  # chỉ mục nằm ở thư mục tạm
+
+
+@pytest.mark.parametrize("query, code", [
+    ("", "QUERY_EMPTY"), ("   \n\t ", "QUERY_EMPTY"),
+    ("x" * 301, "QUERY_TOO_LONG"), (None, "INVALID_ARGUMENT"), (123, "INVALID_ARGUMENT"),
+])
+def test_search_policy_bad_query(policy_env, query, code):
+    r = search_policy(query)
+    assert r["ok"] is False and r["error_code"] == code and r["message"]
+    json.dumps(r, ensure_ascii=False)
+
+
+def test_search_policy_300_chars_is_allowed(policy_env):
+    r = search_policy("kem tươi " + "a" * 291)
+    assert len("kem tươi " + "a" * 291) == 300 and r["ok"] is True
+
+
+def test_search_policy_unrelated_question_returns_empty(policy_env):
+    r = search_policy("giá vàng hôm nay bao nhiêu")
+    assert r == {"ok": True, "query": "giá vàng hôm nay bao nhiêu", "retriever": "bm25", "results": []}
+
+
+def test_search_policy_empty_result_retriever_follows_api_key(monkeypatch):
+    # Kết quả rỗng: không biết policy_index đã tìm bằng gì → theo GEMINI_API_KEY (giả search, không mạng).
+    monkeypatch.setattr(tools.policy_index, "search", lambda q, k: [])
+    monkeypatch.setenv("GEMINI_API_KEY", "khoa-gia")
+    assert search_policy("abc")["retriever"] == "embedding"
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    assert search_policy("abc")["retriever"] == "bm25"
+
+
+@pytest.mark.parametrize("k, expected_k", [(10, 5), (0, 1), (-3, 1), (2.0, 2), ("4", 4)])
+def test_search_policy_k_clamped(monkeypatch, k, expected_k):
+    calls = []
+    monkeypatch.setattr(tools.policy_index, "search", lambda q, n: calls.append(n) or [])
+    assert search_policy("kem tươi", k=k)["ok"] is True
+    assert calls == [expected_k]
+
+
+@pytest.mark.parametrize("k", ["nhiều", None, True, 2.5, float("nan")])
+def test_search_policy_bad_k(k):
+    r = search_policy("kem tươi", k=k)
+    assert r["ok"] is False and r["error_code"] == "INVALID_ARGUMENT"
+
+
+def test_search_policy_cuts_text_and_drops_extra_keys(monkeypatch):
+    hit = {"doc": "a.md", "title": "A", "text": "x" * 2000, "score": 9.5, "retriever": "embedding"}
+    monkeypatch.setattr(tools.policy_index, "search", lambda q, k: [hit])
+    r = search_policy("kem tươi")
+    assert r["retriever"] == "embedding"
+    assert r["results"] == [{"doc": "a.md", "title": "A", "text": "x" * 800, "score": 9.5}]
+
+
+def test_search_policy_k_limits_results(policy_env):
+    assert len(search_policy("nhận hàng cần kiểm gì", k=1)["results"]) == 1
+
+
+def test_search_policy_does_not_touch_db(db, policy_env):
+    before = _dump_db(db)
+    search_policy("kem tươi bảo quản thế nào")
+    assert _dump_db(db) == before
+
+
+def test_search_policy_via_mcp_equals_direct_call(db, policy_env):
+    pytest.importorskip("mcp")
+    import anyio
+    from mcp import Client
+
+    from mcp_server import server
+
+    args = {"query": "nhận hàng cần kiểm gì", "k": 2}
+
+    async def go():
+        with anyio.fail_after(10):
+            async with Client(server.mcp) as client:
+                return await client.call_tool("search_policy", args)
+
+    result = anyio.run(go)
+    assert result.is_error is False
+    via_mcp = json.loads(result.content[0].text)
+    assert via_mcp == json.loads(json.dumps(search_policy(**args), ensure_ascii=False))
+    assert via_mcp["ok"] is True and via_mcp["results"]

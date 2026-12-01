@@ -1,22 +1,27 @@
-"""4 tool đọc + tool registry cấp cho Gemini. Không có hàm ghi.
+"""5 tool đọc + tool registry cấp cho Gemini. Không có hàm ghi.
 
-Chủ file: Quỳnh Anh (Q03). Chữ ký hàm: xem docs/contracts.md (Mục 6), logic: đặc tả Mục 4.
+Chủ file: Quỳnh Anh (Q03, QA5). Chữ ký hàm: xem docs/contracts.md (Mục 6), logic: đặc tả Mục 4.
+search_policy (v2 – QA5) theo giao ước G4.
 
 - Chỉ đọc dữ liệu qua data/repository.py và services/fefo.py; lead_time_days lấy từ services/calc.py
-  để tool và calc luôn ra cùng một số. Không ghi DB, không gọi LLM.
+  để tool và calc luôn ra cùng một số. Không ghi DB, không gọi LLM sinh văn bản.
+- search_policy tìm qua services/policy_index.search: hàm đó có thể tự lập lại file chỉ mục
+  (POLICY_INDEX_PATH) và, khi có GEMINI_API_KEY, gọi Gemini embedding; không ghi DB.
 - Mọi hàm nhận tham số dạng keyword (core_agent gọi `tools[name](**args)`) và trả `dict` JSON được
   (ngày giờ là chuỗi ISO có chữ T, số đã làm tròn).
 - Lỗi đầu vào không raise mà trả `{"ok": False, "error_code": ..., "message": ...}` để Gemini đọc được.
 - Khoảng tính `days`: ngày t = 0 … days − 1 (ngày 0 = hôm nay), giống fefo_projection và data/expected.md.
-- `READ_TOOLS` chỉ chứa đúng 4 tool đọc; KHÔNG có create_draft_po, write_audit_log (đặc tả Mục 8).
+- `READ_TOOLS` chỉ chứa đúng 5 tool đọc (4 tool dữ liệu + search_policy); KHÔNG có create_draft_po,
+  write_audit_log (đặc tả Mục 8).
 """
 from __future__ import annotations
 
+import os
 from datetime import date, datetime, time, timedelta
 from typing import Any, Callable
 
 from data import repository
-from services import calc, clock
+from services import calc, clock, policy_index
 from services.fefo import fefo_projection
 
 _EPS = 1e-9
@@ -243,12 +248,21 @@ def calc_preorder_demand(ingredient_id: str | None = None, days: Any = 3) -> dic
 # 3. check_delayed_po
 # ---------------------------------------------------------------------------
 
-def _po_view(po: dict) -> dict:
+def _supplier_names() -> dict[str, str]:
+    """{sup_id: tên NCC} từ bảng suppliers (mỗi dòng là 1 NCC × 1 nguyên liệu, tên giống nhau)."""
+    names: dict[str, str] = {}
+    for s in repository.get_suppliers():
+        names.setdefault(s["sup_id"], s["name"])
+    return names
+
+
+def _po_view(po: dict, sup_names: dict[str, str] | None = None) -> dict:
     remaining = float(po.get("order_qty") or 0) - float(po.get("received_qty") or 0)
     return {
         "po_id": po["po_id"],
         "ingredient_id": po["ingredient_id"],
         "sup_id": po["sup_id"],
+        "sup_name": (sup_names or {}).get(po["sup_id"]),  # không tìm thấy → None
         "order_qty": _r(po.get("order_qty")),
         "received_qty": _r(po.get("received_qty")),
         "remaining_qty": _r(max(remaining, 0.0)),
@@ -264,6 +278,8 @@ def check_delayed_po(ingredient_id: str | None = None, days: Any = 3) -> dict:
 
     PO SENT + PENDING đã quá expected_delivery_date nhưng chưa được rà soát đánh dấu DELAYED
     chỉ liệt kê ở `overdue_not_yet_flagged`, không cộng vào delayed_qty, không ghi gì vào DB.
+
+    Mỗi PO có thêm `sup_name` (tên NCC lấy từ bảng suppliers) cạnh `sup_id`; không tìm thấy thì None.
     """
     def run() -> dict:
         n_days = _parse_days(days)
@@ -272,12 +288,13 @@ def check_delayed_po(ingredient_id: str | None = None, days: Any = 3) -> dict:
             _get_ingredient(ing_id)
         day0 = clock.today()
         first, last = _window(n_days, day0)
+        sup_names = _supplier_names()
 
         incoming, delayed, overdue = [], [], []
         for po in repository.get_purchase_orders(status="SENT", ingredient_id=ing_id):
             if po.get("closed_reason"):
                 continue
-            view = _po_view(po)
+            view = _po_view(po, sup_names)
             if view["remaining_qty"] <= _EPS:
                 continue
             status = po.get("delivery_status")
@@ -290,7 +307,7 @@ def check_delayed_po(ingredient_id: str | None = None, days: Any = 3) -> dict:
                 elif n_days > 0 and first <= arrival <= last:
                     incoming.append(view)
 
-        open_unsent = [_po_view(po) for po in repository.get_open_purchase_orders(ing_id)
+        open_unsent = [_po_view(po, sup_names) for po in repository.get_open_purchase_orders(ing_id)
                        if po.get("status") in ("DRAFT", "APPROVED")]
 
         result = {
@@ -352,7 +369,66 @@ def compare_suppliers(ingredient_id: str) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Tool registry (đặc tả Mục 8 – guardrail lớp 1: chỉ 4 tool đọc)
+# 5. search_policy (v2 – QA5, giao ước G4)
+# ---------------------------------------------------------------------------
+
+QUERY_MAX_LEN = 300
+K_MIN, K_MAX = 1, 5
+TEXT_MAX_LEN = 800
+
+
+def _parse_k(k: Any) -> int:
+    """Nhận int, hoặc số thực/chuỗi có giá trị nguyên; ngoài 1–5 thì kẹp về 1 hoặc 5."""
+    try:
+        value = float(k)
+    except (TypeError, ValueError):
+        raise _ToolInputError("INVALID_ARGUMENT", f"'k' phải là số nguyên từ {K_MIN} đến {K_MAX}, nhận {k!r}")
+    if isinstance(k, bool) or value != value or value in (float("inf"), float("-inf")) or value != int(value):
+        raise _ToolInputError("INVALID_ARGUMENT", f"'k' phải là số nguyên từ {K_MIN} đến {K_MAX}, nhận {k!r}")
+    return min(K_MAX, max(K_MIN, int(value)))
+
+
+def search_policy(query: str, k: int = 3) -> dict:
+    """Tìm tối đa k đoạn quy định của tiệm liên quan tới câu hỏi (giao ước G4).
+
+    Trả {"ok": True, "query", "retriever": "embedding" | "bm25", "results": [{"doc", "title", "text", "score"}]};
+    text mỗi đoạn cắt tối đa 800 ký tự. Không đoạn nào qua ngưỡng của policy_index → results = [].
+    Lỗi: query rỗng → QUERY_EMPTY; dài hơn 300 ký tự → QUERY_TOO_LONG; query không phải chuỗi hoặc
+    k không phải số nguyên → INVALID_ARGUMENT. k ngoài 1–5 được kẹp về 1 hoặc 5.
+
+    retriever: có kết quả thì lấy theo đoạn đầu tiên. Kết quả rỗng thì không biết policy_index đã tìm bằng
+    cách nào, nên đặt theo biến môi trường: có GEMINI_API_KEY → "embedding", không có → "bm25".
+    Giới hạn: khi có key mà embedding lỗi lúc tìm (policy_index tự chuyển sang BM25), hoặc chỉ mục chưa có
+    vector, kết quả rỗng vẫn ghi "embedding".
+    """
+    def run() -> dict:
+        if not isinstance(query, str):
+            raise _ToolInputError("INVALID_ARGUMENT", "'query' phải là chuỗi.")
+        text = query.strip()
+        if not text:
+            raise _ToolInputError("QUERY_EMPTY", "Câu hỏi rỗng, hãy nhập nội dung cần tra quy định.")
+        if len(text) > QUERY_MAX_LEN:
+            raise _ToolInputError("QUERY_TOO_LONG",
+                                  f"Câu hỏi dài {len(text)} ký tự, tối đa {QUERY_MAX_LEN} ký tự.")
+        n = _parse_k(k)
+        hits = policy_index.search(text, n)
+        if hits:
+            retriever = hits[0].get("retriever") or "bm25"
+        else:
+            retriever = "embedding" if os.environ.get("GEMINI_API_KEY", "").strip() else "bm25"
+        results = [{
+            "doc": h.get("doc"),
+            "title": h.get("title"),
+            "text": str(h.get("text") or "")[:TEXT_MAX_LEN],
+            "score": h.get("score"),
+        } for h in hits[:n]]
+        return {"ok": True, "query": text, "retriever": retriever, "results": results}
+
+    return _safe(run)
+
+
+# ---------------------------------------------------------------------------
+# Tool registry (đặc tả Mục 8 – guardrail lớp 1: chỉ 5 tool đọc)
 # ---------------------------------------------------------------------------
 
 READ_TOOLS: dict[str, Callable[..., dict]] = {
@@ -360,6 +436,7 @@ READ_TOOLS: dict[str, Callable[..., dict]] = {
     "calc_preorder_demand": calc_preorder_demand,
     "check_delayed_po": check_delayed_po,
     "compare_suppliers": compare_suppliers,
+    "search_policy": search_policy,
 }
 
 _ID_DESC = "Mã nguyên liệu viết hoa không dấu, vd KEM_TUOI, BOT_MI."
@@ -414,11 +491,24 @@ TOOL_DECLARATIONS: dict[str, dict] = {
             "required": ["ingredient_id"],
         },
     },
+    "search_policy": {
+        "description": ("Tìm đoạn quy định nội bộ của tiệm (bảo quản, nhận hàng, xử lý hàng sắp hết hạn, "
+                        "nhà cung cấp, quy trình PO, xuất kho) liên quan tới câu hỏi. Trả các đoạn kèm doc, "
+                        "title; không có đoạn nào đủ liên quan thì results rỗng."),
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "query": {"type": "STRING", "description": "Câu hỏi hoặc từ khóa tiếng Việt, tối đa 300 ký tự."},
+                "k": {"type": "INTEGER", "description": "Số đoạn trả về, 1–5, mặc định 3."},
+            },
+            "required": ["query"],
+        },
+    },
 }
 
 
 def get_gemini_function_declarations() -> list:
-    """Dựng `google.genai.types.FunctionDeclaration` cho 4 tool đọc (import thư viện khi cần)."""
+    """Dựng `google.genai.types.FunctionDeclaration` cho 5 tool đọc (import thư viện khi cần)."""
     from google.genai import types
 
     declarations = []
