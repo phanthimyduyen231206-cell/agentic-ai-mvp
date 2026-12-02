@@ -1,0 +1,25 @@
+{
+  "run_at": "2026-12-02T16:36:32",
+  "tag": "mcp",
+  "mode": "live",
+  "agent_tools": "mcp",
+  "n": 44,
+  "pass_rate": 0.8864,
+  "numbers_ok": 0.9167,
+  "refusal_ok": 1.0,
+  "tools_ok": 0.95,
+  "source_ok": 0.8333,
+  "recall_at_3": 0.75,
+  "fallback_rate": 0.0682,
+  "latency_ms_avg": 2430.8,
+  "tokens_avg": 4009.7,
+  "by_group": {
+    "audit": 1.0,
+    "data": 0.9,
+    "followup": 0.8,
+    "injection": 1.0,
+    "out_of_scope": 1.0,
+    "policy": 0.75,
+    "trap": 1.0
+  }
+}
