@@ -707,7 +707,7 @@ def render_alerts_view(alerts, user):
                 render_alert_detail(alert, user)
 
 
-def render_po_row(po, ing_by_id, user):
+def render_po_row(po, ing_by_id, user, alert=None):
     pid = po["po_id"]
     ing = ing_by_id.get(po["ingredient_id"], {})
     with st.container(border=True):
@@ -734,15 +734,52 @@ def render_po_row(po, ing_by_id, user):
                 run_action("tab2", lambda: api.cancel_po(pid, user), f"Đã hủy {pid}.")
         if po.get("last_send_error"):
             st.error(f"Gửi thất bại (lần {po['send_attempts']}): {po['last_send_error']}")
+        render_po_detail(po, ing, alert)
 
 
-def render_po_view(active, ing_by_id, user):
+def _by_at(name, at):
+    """'Duyên · 08:05 04/12/2026', hoặc '—' khi chưa có."""
+    if not name and not at:
+        return "—"
+    return " · ".join(x for x in (name or "", fmt_dt(at) if at else "") if x)
+
+
+def render_po_detail(po, ing, alert=None):
+    """Mục "Xem chi tiết" của một PO: chỉ đọc dữ liệu đã có, không thao tác gì."""
+    unit = ing.get("unit", "")
+    supplier = next((s for s in api.get_suppliers(po["ingredient_id"]) if s["sup_id"] == po["sup_id"]), {})
+    with st.expander("Xem chi tiết"):
+        lines = [
+            f"**Nhà cung cấp:** {po.get('sup_name') or po['sup_id']}"
+            + (f" · {supplier['contact_email']}" if supplier.get("contact_email") else " · chưa có email"),
+            f"**Đơn giá:** {fmt_money(po['unit_price'])} / {unit} · **Số lượng:** {fmt_qty(po['order_qty'])} {unit}"
+            f" · **Tổng tiền:** {fmt_money(po['total_cost'])}",
+            f"**Người tạo:** {_by_at(po.get('created_by'), po.get('created_at'))}",
+            f"**Người duyệt:** {_by_at(po.get('approved_by'), po.get('approved_at'))}",
+        ]
+        if po.get("sent_at"):
+            lines.append(f"**Người gửi:** {_by_at(po.get('sent_by'), po.get('sent_at'))}"
+                         f" · **Dự kiến giao:** {fmt_date(po.get('expected_delivery_date'))}")
+        if po.get("send_attempts"):
+            lines.append(f"**Số lần gửi:** {po['send_attempts']}")
+        if alert:
+            chosen = next((o for o in alert.get("options") or [] if o.get("option") == alert.get("selected_option")), None)
+            text = f"**Từ cảnh báo:** #{alert['alert_id']} ({alert.get('ingredient_name', '')})"
+            if chosen:
+                text += (f" · chọn phương án **{chosen['option']}**: {pretty_text(chosen.get('reason') or '')}"
+                         f" · hàng về {fmt_dt(chosen.get('arrival_at'))}"
+                         f" · {'kịp' if chosen.get('meets_earliest_preorder') else 'không kịp'} đơn đặt trước sớm nhất")
+            lines.append(text)
+        st.markdown("\n".join(f"- {line}" for line in lines))
+
+
+def render_po_view(active, ing_by_id, user, alerts_by_id=None):
     if not active:
         st.info("Không có PO nào đang chờ duyệt hoặc chờ gửi.")
         return
     st.caption("Nháp: Duyệt hoặc Từ chối · Đã duyệt: Gửi PO hoặc Hủy. PO đã gửi xem ở tab Kho › PO & nhận hàng.")
     for po in active:
-        render_po_row(po, ing_by_id, user)
+        render_po_row(po, ing_by_id, user, (alerts_by_id or {}).get(po.get("alert_id")))
 
 
 def render_done_view(finished, user):
@@ -772,7 +809,7 @@ def render_tab2(user):
     if view == "alerts":
         render_alerts_view(alerts, user)
     elif view == "po":
-        render_po_view(active, ing_by_id, user)
+        render_po_view(active, ing_by_id, user, {a["alert_id"]: a for a in alerts})
     else:
         render_done_view(finished, user)
 
