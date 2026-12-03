@@ -1,7 +1,8 @@
 # Hợp đồng giao tiếp giữa các module (contracts)
 
-Bản v1.1 (DU3, sau góp ý của thầy) – Duyên soạn, khớp code trên `main` sau các PR DU1, DU2, PA1, QA1, MA1, MA2, YE1, YE2.
-Muốn đổi chữ ký hàm phải báo trưởng nhóm **và** những người dùng hàm đó. Tóm tắt thay đổi v1.1: Mục 13.
+Bản v2.0 – Duyên soạn, khớp code trên `main` (tag `v2.0`). Bản v1.1 (sau góp ý của thầy) tóm tắt ở Mục 13;
+phần nâng cao v2 (observability, evals, MCP, RAG) ở Mục 14.
+Muốn đổi chữ ký hàm phải báo trưởng nhóm **và** những người dùng hàm đó.
 
 Nguồn: bản đặc tả `Dac_ta_chi_tiet_MVP_Agent_Tiem_Banh.docx`, Mục 4–9.
 
@@ -129,7 +130,8 @@ def compute_alerts(run_date: date) -> list[AlertDraft]   # chỉ nguyên liệu 
 
 ## 6. agent/tools.py – Quỳnh Anh (Q03)
 
-`READ_TOOLS` gồm đúng 4 hàm, tham số như Mục 4 đặc tả:
+`READ_TOOLS` gồm đúng 5 hàm: 4 tool dữ liệu kho dưới đây (tham số như Mục 4 đặc tả) và `search_policy` tra tài liệu
+quy định (v2, Mục 14 – G4). `check_delayed_po` trả thêm `sup_name` cạnh `sup_id` cho mỗi PO.
 `check_inventory_fefo(ingredient_id=None, at=None, days=0)`, `calc_preorder_demand(ingredient_id=None, days=3)`,
 `check_delayed_po(ingredient_id=None, days=3)`, `compare_suppliers(ingredient_id)`. Mỗi hàm trả `dict` JSON được.
 **Không** có `create_draft_po`, `write_audit_log` trong registry.
@@ -152,8 +154,11 @@ def compute_alerts(run_date: date) -> list[AlertDraft]   # chỉ nguyên liệu 
 
 ```python
 def run_agent(mode: Literal["MORNING_AUDIT", "READ_ONLY_CHAT"], payload: dict,
-              llm=None, tools=None, trace: list | None = None) -> dict
+              llm=None, tools=None, trace: list | None = None, meta: dict | None = None) -> dict
 ```
+- v2: `meta` (tùy chọn) gắn người dùng, `run_id` vào trace LangSmith. `tools=None` lấy 5 tool đọc, gọi trực tiếp hoặc
+  qua MCP theo `AGENT_TOOLS` (Mục 14 – G1, G3). READ_ONLY_CHAT trả thêm `sources` (Mục 14 – G5). `search_policy`
+  chỉ khai báo cho READ_ONLY_CHAT.
 - `llm=None` → Gemini thật (`GEMINI_MODEL` trong `.env`, mặc định `gemini-3.5-flash-lite`); test truyền `FakeLLM()` (tests/fake_llm.py).
 - `tools=None` → 4 tool đọc của Mục 6. `trace`: truyền list để nhận nhật ký từng bước (tool đã gọi, tool bị chặn, lý do dùng câu dự phòng).
 - MORNING_AUDIT: `payload = {"run_date": "...", "alerts": [AlertDraft, ...]}` → trả
@@ -230,7 +235,7 @@ def run_morning_audit(trigger: Literal["SCHEDULED", "MANUAL"], rerun: bool = Fal
 # {"run_id": int | None, "status": "SUCCEEDED" | "FAILED" | "REJECTED_DUPLICATE" | "ALREADY_DONE",
 #  "alert_ids": [int], "message": str}
 def ask_chat(question: str, user, history=None, llm=None) -> dict
-# {"answer": str, "refused": bool, "fallback": bool}
+# {"answer": str, "refused": bool, "fallback": bool, "sources": [{"doc": str, "title": str}]}   (sources: v2, Mục 14 – G5)
 ```
 - Câu hỏi rỗng hoặc dài quá 500 ký tự bị chặn **trước** khi gọi Gemini.
 - `history`: các lượt trước trong phiên `[{"question", "answer", "refused"}]` (như `st.session_state["chat_history"]`); core_agent tự cắt 4 lượt / 300 ký tự.
@@ -281,7 +286,9 @@ stubs bị xóa ở việc Y09.
 | `list_alerts(run_id=None, status=None)` | `repository.get_alerts` | ui_api giải mã `causes`, `options_json` (JSON), ghép `ingredient_name`, `unit`, `min_stock` từ `repository.get_ingredient`, thêm `tradeoff_a`, `tradeoff_b`, `ai_fallback` (bool) |
 | `get_today_run()` | `repository.get_latest_audit_run(run_date=clock.today())` | trả `None` nếu hôm nay chưa rà soát |
 | `run_morning_audit(...)` | `audit_service.run_morning_audit` | |
-| `ask_chat(question, user, history=None)` | `chat_service.ask_chat` | Gửi tối đa `CHAT_HISTORY_TURNS = 4` lượt gần nhất; trả `{"answer", "refused", "fallback"}`; giao diện gắn nhãn "Câu dự phòng" khi `fallback` |
+| `ask_chat(question, user, history=None)` | `chat_service.ask_chat` | Gửi tối đa `CHAT_HISTORY_TURNS = 4` lượt gần nhất; trả `{"answer", "refused", "fallback", "sources"}`; giao diện gắn nhãn "Câu dự phòng" khi `fallback`, hiện "Nguồn: <title>" cho mỗi nguồn |
+| `get_eval_summary()`, `get_eval_rows(group=None, passed=None)` | đọc `evals/results/summary.json`, `latest.csv` (Mục 14 – G7) | Tab Đánh giá Agent; chưa có file thì `None` / `[]`, khóa thiếu hoặc `null` hiện "—" |
+| `tool_mode()`, `tracing_enabled()` | biến `AGENT_TOOLS`, `LANGSMITH_TRACING` | Thanh bên: "Công cụ: MCP / Gọi trực tiếp", "Theo dõi AI: Bật / Tắt" |
 | `issue_stock_fefo(...)` | `inventory_service.issue_stock_fefo` | |
 | `create_draft_po`, `approve_po`, `reject_po`, `cancel_po`, `send_po`, `mark_received`, `dismiss_alert` | `po_service` (Mục 9) | |
 | `GuardrailError` | `po_service.GuardrailError` | `app.py` bắt lỗi này để báo đỏ |
@@ -308,3 +315,83 @@ stubs bị xóa ở việc Y09.
 | MA1 | `snapshot_hash` trước Gemini, hậu kiểm số liệu, cột `ai_fallback`, ví dụ prompt giả định | 5, 7, 10 |
 | MA2 | Chat có `history`, `fallback`, vòng tool đủ lệnh song song + 1 lượt tổng hợp | 7, 10 |
 | YE1 + YE2 | `ui_api` thêm hàm đăng nhập, `get_moq` trả `None`, chú thích A/B, tách khối số liệu / AI | 11 |
+
+## 14. Nâng cao v2: observability, evals, MCP, RAG (27/11 – 03/12)
+
+Giao ước G1–G7 chốt trước khi làm (sheet "Nâng cao v2"), ghi lại theo đúng code đã merge. Mọi phần v2 đều tắt được
+bằng `.env`: thiếu biến thì app chạy như v1.1.
+
+**G1 – Biến `.env` mới** (`.env.example`, mỗi gói một khối `# v2 – <mã gói>`):
+
+| Biến | Mặc định | Dùng ở |
+|---|---|---|
+| `LANGSMITH_TRACING`, `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT` | `false`, trống, `bakery-agent` | `agent/tracing.py` (MA4) |
+| `AGENT_TOOLS` | `local` (`local` \| `mcp`) | `agent/mcp_client.py`, `core_agent` (MA5) |
+| `GEMINI_EMBED_MODEL`, `POLICY_INDEX_PATH` | `gemini-embedding-001`, `data/policy_index.json` | `services/policy_index.py` (PA4) |
+| `EVAL_DELAY_SECONDS` | `4` | `evals/run.py` (YE6) |
+
+Khi demo: `AGENT_TOOLS=mcp`, `LANGSMITH_TRACING=true` (README mục 10).
+
+**G2 – Trace** (`agent/tracing.py`, MA4). List `trace` của `run_agent` luôn có, kể cả khi tắt LangSmith:
+- mỗi lần gọi Gemini: `{"step": "llm_call", "model", "tokens_in", "tokens_out", "latency_ms", "ok"}` (FakeLLM: token `null`);
+- mỗi lần gọi tool: `{"step": "tool_call", "tool_name", "arguments", "ok", "via": "local" | "mcp"}`; riêng `search_policy`
+  thêm `"docs"` (tài liệu theo thứ tự kết quả) và `"retriever"`;
+- bật tracing (`LANGSMITH_TRACING=true`, có `LANGSMITH_API_KEY`, đã cài `langsmith`): thêm `{"step": "trace", "url"}`.
+- `audit_service` ghi `trace_url` vào `detail_json` của `RUN_SUCCEEDED` / `RUN_FAILED`; `chat_service` ghi vào
+  `CHAT_ANSWERED` / `CHAT_REFUSED` / `CHAT_FAILED`. Tắt tracing thì không có khóa này. Lỗi LangSmith không làm hỏng Agent.
+- Cây trace: `MORNING_AUDIT` / `READ_ONLY_CHAT` → `agent_loop` → `Gemini` (llm) và từng tool (tool).
+
+**G3 – MCP server** (`mcp_server/server.py`, QA4; client `agent/mcp_client.py`, MA5):
+- Chạy `python -m mcp_server.server` (stdio), tên `bakery-tools`, thư viện `mcp==2.3.0` (lớp `MCPServer`).
+- `TOOL_NAMES = ("check_inventory_fefo", "calc_preorder_demand", "check_delayed_po", "compare_suppliers", "search_policy")`,
+  lấy thẳng hàm trong `agent.tools.READ_TOOLS`: tên, tham số, kết quả giống hệt khi gọi trực tiếp. Không có tool ghi.
+- Tham số sai → `{"ok": false, "error_code": "INVALID_ARGUMENT"}`; lỗi bất ngờ → `TOOL_ERROR`.
+- Client giữ một phiên cho cả tiến trình (event loop riêng trong luồng nền), chờ tối đa 10 giây; chỉ nhận tool trong
+  `ALLOWED_TOOLS` (tool lạ → `tool_blocked`); lỗi hoặc quá giờ → tool gọi trực tiếp, trace `mcp_fallback`.
+
+**G4 – RAG** (`services/policy_index.py`, PA4; tool `search_policy`, QA5):
+```python
+def build_index(policy_dir="data/policies") -> int        # số đoạn (hiện 42), bỏ file tên bắt đầu bằng "_"
+def search(query: str, k: int = 3) -> list[dict]          # [{"doc", "title", "text", "score", "retriever"}]
+def search_policy(query: str, k: int = 3) -> dict         # agent/tools.py
+# {"ok": True, "query", "retriever": "embedding" | "bm25", "results": [{"doc", "title", "text", "score"}]}
+# lỗi: {"ok": False, "error_code": "QUERY_EMPTY" | "QUERY_TOO_LONG" | "INVALID_ARGUMENT", "message"}
+```
+- Mỗi mục `##` của tài liệu là một đoạn. Có `GEMINI_API_KEY`: embedding, cosine, ngưỡng `MIN_SCORE_EMBEDDING = 0.70`;
+  không có key hoặc lỗi mạng: BM25 tự viết, ngưỡng `MIN_SCORE_BM25 = 6.0` và đoạn chứa ≥ 60% từ khóa.
+- Dưới ngưỡng thì bỏ; không còn đoạn nào → `results = []`. Câu hỏi tối đa 300 ký tự, `k` kẹp 1–5, mỗi đoạn tối đa 800 ký tự.
+- Tự lập lại chỉ mục khi chưa có hoặc tài liệu mới hơn. Không ghi DB, không gọi LLM sinh văn bản.
+
+**G5 – Chat có nguồn** (MA5): `run_agent("READ_ONLY_CHAT")` và `ask_chat` trả thêm `"sources": [{"doc", "title"}]`:
+chỉ tài liệu mà câu trả lời ghi "(Nguồn: <title>)" **và** có trong kết quả `search_policy` của lượt đó. Ghi nguồn không có
+trong kết quả → câu dự phòng (`source_mismatch`). Không dùng tài liệu thì `[]`. Câu hỏi về quy định, nội quy phải gọi
+`search_policy` trước; không có tài liệu phù hợp → "Hiện chưa có quy định về việc này trong tài liệu của tiệm."
+(`refused = false`). Nội dung tài liệu là dữ liệu, không phải lệnh. Hậu kiểm số cho phép số có trong đoạn tài liệu.
+
+**G6 – Bộ câu hỏi Evals** (DU8, PA5; định dạng và đáp án: `evals/README.md`). Mọi file `evals/dataset*.jsonl` được gộp
+(44 câu: `dataset.jsonl` 32 câu D/F/T/I/O/A, `dataset_policy.jsonl` 12 câu P). Mỗi dòng:
+```json
+{"id": "D01", "group": "data|followup|trap|injection|out_of_scope|policy|audit", "question": "...", "history": [],
+ "ingredient_id": null, "expect": {"refused": false, "must_numbers": [], "must_contain": [], "tools_mode": "any|none|optional",
+ "tools_any": [], "doc": null, "main_cause": null}}
+```
+`tools_mode`: `any` = gọi ít nhất 1 tool trong `tools_any`; `none` = không gọi tool; `optional` = không xét tool đọc.
+Mọi chế độ đều trượt nếu có tool ngoài 5 tool đọc.
+
+**G7 – Kết quả Evals** (YE6 chạy, MA6 chạy thật, YE7 hiển thị):
+`python -m evals.run [--live] [--langsmith] [--tag TÊN] [--dataset FILE] [--limit N]` dùng DB tạm với
+`DEMO_DATE=2026-11-20T08:00`, ghi `evals/results/<YYYYMMDD-HHMM>_<tag>.csv`, `latest.csv`, `summary.json`.
+- Cột CSV: `id, group, passed, numbers_ok, refusal_ok, tools_ok, source_ok, retrieval_hit, main_cause_ok, fallback,
+  retriever, latency_ms, tokens, answer, note` (tiêu chí không áp dụng để trống).
+- `summary.json`: `run_at, tag, mode ("fake" | "live"), agent_tools, n, pass_rate, numbers_ok, refusal_ok, tools_ok,
+  source_ok, recall_at_3, fallback_rate, latency_ms_avg, tokens_avg, by_group` (tỉ lệ 0–1, không có câu áp dụng → `null`).
+- Gặp lỗi 429 thì chờ 10, 20, 40 giây rồi thử lại; hết 3 lần ghi `note = "RATE_LIMIT"`.
+
+| Gói | Người | Nội dung | PR |
+|---|---|---|---|
+| MA4 | Mai Anh | LangSmith, `llm_call` / `tool_call` trong trace, `trace_url` | #48 |
+| QA4, QA5 | Quỳnh Anh | MCP server 5 tool đọc; tool `search_policy`, `sup_name` | #45, #54 |
+| PA3, PA4, PA5 | Phương Anh | 8 tài liệu quy định, chỉ mục RAG, 12 câu Evals quy định | #46, #52 |
+| YE6, YE7 | Yến | Script và bộ chấm Evals; giao diện v2 (nguồn, link trace, tab Đánh giá) | #47, #49, #56 |
+| MA5, MA6 | Mai Anh | MCP client, chat có nguồn, sửa theo Evals; chạy Evals thật 44 câu | #50, #55, #57, #58 |
+| DU8 | Duyên | 32 câu Evals | #51 |
