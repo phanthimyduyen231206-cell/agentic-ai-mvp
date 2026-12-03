@@ -37,6 +37,11 @@ st.markdown("""
     font-family: 'Be Vietnam Pro', 'Segoe UI', Roboto, Arial, sans-serif;
 }
 .stApp h1 { color: #7C2D12; font-weight: 700; }
+/* Tiêu đề trang sau đăng nhập: logo cupcake + tên app */
+.app-title { display: flex; align-items: center; gap: 0.75rem; margin: 0.25rem 0 0.75rem;
+  color: #7C2D12; font-size: 2.1rem; font-weight: 700; line-height: 1.2; }
+.app-title img { height: 3.2rem; width: auto; }
+.app-title h1 { font-size: 2.1rem; margin: 0; padding: 0; }
 .stApp h2, .stApp h3 { color: #7C2D12; font-weight: 600; }
 [data-testid="stMetricValue"] { color: #B45309; font-weight: 700; }
 [data-testid="stVerticalBlockBorderWrapper"] { border-radius: 14px; }
@@ -1270,7 +1275,9 @@ def main():
         return
     user = st.session_state["user"]
     render_sidebar(user)
-    st.title("🥐 Trợ lý cung ứng nguyên vật liệu - Tiệm bánh")
+    st.markdown(f'<div class="app-title">{image_html(FAVICON_PATH, "CakeWhizAI", "image/png")}'
+                '<span>CakeWhizAI - Trợ lý cung ứng nguyên vật liệu tiệm bánh</span></div>',
+                unsafe_allow_html=True)
     render_banner()
     tab1, tab2, tab3, tab4, tab5 = st.tabs(
         ["📦 Kho & Đơn đặt trước", "🔎 Rà soát", "💬 Hỏi đáp tồn kho", "📜 Nhật ký hệ thống", "📊 Đánh giá Agent"])
