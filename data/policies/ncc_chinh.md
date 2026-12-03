@@ -14,5 +14,5 @@ NCC Chính nhận PO cả ngày. PO gửi trước 15:00 được xếp chuyến
 
 ## Giao trễ và đổi trả
 Quá giờ hẹn 4 tiếng chưa thấy hàng thì quản lý gọi điện cho NCC Chính hỏi giờ giao mới. Hàng lỗi phát hiện khi nhận được đổi miễn phí trong 24 giờ, NCC Chính giao bù trong chuyến kế tiếp. Không trả hàng đã mở bao. Mọi lần giao trễ được quản lý ghi lại để cuối tháng đánh giá lại độ tin cậy.
-
+Đổi trả làm trực tiếp với nhà cung cấp, ngoài hệ thống: hệ thống chỉ ghi nhận khi nhận đủ hàng đạt yêu cầu (xem quy định nhận hàng).
 Cập nhật: 28/11/2026

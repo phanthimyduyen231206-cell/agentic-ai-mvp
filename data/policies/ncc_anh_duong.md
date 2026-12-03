@@ -14,5 +14,5 @@ NCC Ánh Dương chốt đơn lúc 11:00 mỗi ngày. PO gửi sau 11:00 đượ
 
 ## Giao trễ và đổi trả
 Quá ngày hẹn chưa nhận được hàng thì quản lý gọi cho NCC Ánh Dương và cân nhắc đặt bù từ NCC Chính nếu sắp thiếu. Hàng lỗi được đổi trong 48 giờ. Không nhận trả hàng đã mở bao. Mọi lần giao trễ được quản lý ghi lại để cuối tháng đánh giá lại độ tin cậy.
-
+Đổi trả làm trực tiếp với nhà cung cấp, ngoài hệ thống: hệ thống chỉ ghi nhận khi nhận đủ hàng đạt yêu cầu (xem quy định nhận hàng).
 Cập nhật: 28/11/2026

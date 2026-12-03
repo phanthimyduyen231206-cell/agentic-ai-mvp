@@ -14,5 +14,5 @@ Hiện tiệm chưa có email đặt bột mì của NCC Hỏa tốc. PO bột m
 
 ## Giao trễ và đổi trả
 Quá giờ hẹn 1 tiếng chưa thấy hàng thì quản lý gọi cho NCC Hỏa tốc. Hàng lỗi được đổi ngay trong chuyến giao kế tiếp. Không nhận trả hàng đã mở bao hoặc đã rã đông.
-
+Đổi trả làm trực tiếp với nhà cung cấp, ngoài hệ thống: hệ thống chỉ ghi nhận khi nhận đủ hàng đạt yêu cầu (xem quy định nhận hàng).
 Cập nhật: 28/11/2026
