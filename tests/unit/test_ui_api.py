@@ -299,7 +299,7 @@ def test_app_shows_eval_numbers(app_env):
     run_line = next(t for t in texts(at.caption) if t.startswith("Lần chạy"))
     assert "Gemini thật" in run_line and "Công cụ: MCP" in run_line
     page = "\n".join(texts(at.markdown))
-    assert "Hỏi quy định" in page and "P02" in page and "thiếu: tủ mát" in page
+    assert "Hỏi quy định" in page and "P02" in page and "Thiếu: Tủ mát" in page   # viết hoa sau dấu ":"
 
 
 def test_app_missing_summary_keys_show_dash(app_env):
