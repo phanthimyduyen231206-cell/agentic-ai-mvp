@@ -27,14 +27,14 @@ FAVICON_PATH = ASSETS_DIR / "favicon.png"
 st.set_page_config(page_title="CakeWhizAI", layout="wide",
                    page_icon=str(FAVICON_PATH) if FAVICON_PATH.exists() else "🧁")
 
-# Font Be Vietnam Pro (tải từ Google Fonts) + vài chỉnh nhỏ cho đồng bộ màu với .streamlit/config.toml.
+# Font Google Sans (tải từ Google Fonts, dự phòng Be Vietnam Pro) + vài chỉnh nhỏ cho đồng bộ màu với .streamlit/config.toml.
 # Mất mạng thì dùng font dự phòng có sẵn trên máy: Segoe UI (Windows), Roboto, Arial.
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap');
-.stApp, .stApp p, .stApp li, .stApp label, .stApp input, .stApp textarea, .stApp button,
-.stApp h1, .stApp h2, .stApp h3, .stApp h4, [data-testid="stMetricValue"], [data-testid="stMetricLabel"] {
-    font-family: 'Be Vietnam Pro', 'Segoe UI', Roboto, Arial, sans-serif;
+@import url('https://fonts.googleapis.com/css2?family=Google+Sans:wght@400..700&family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap');
+/* Mọi chữ trong app dùng Google Sans, trừ icon của Streamlit (font icon riêng) và khối mã */
+.stApp, .stApp *:not([data-testid="stIconMaterial"]):not(code):not(pre):not(.material-symbols-rounded) {
+    font-family: 'Google Sans', 'Be Vietnam Pro', 'Segoe UI', Roboto, Arial, sans-serif;
 }
 .stApp h1 { color: #7C2D12; font-weight: 700; }
 /* Tiêu đề trang sau đăng nhập: logo cupcake + tên app */
@@ -46,7 +46,8 @@ st.markdown("""
 [data-testid="stMetricValue"] { color: #B45309; font-weight: 700; }
 [data-testid="stVerticalBlockBorderWrapper"] { border-radius: 14px; }
 .stButton button, .stFormSubmitButton button { border-radius: 10px; font-weight: 600; }
-button[data-baseweb="tab"] p, [data-testid="stTab"] p { font-size: 1rem; font-weight: 600; }
+button[data-baseweb="tab"] p, [data-testid="stTab"] p { font-size: 1rem; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.06em; }
 /* Bảng HTML (show_table): tiêu đề căn giữa, đứng yên khi cuộn */
 .bk-table { overflow: auto; border: 1px solid #EADBC8; border-radius: 12px; margin-bottom: 1rem; background: #FFFFFF; }
 .bk-table table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
@@ -57,7 +58,7 @@ button[data-baseweb="tab"] p, [data-testid="stTab"] p { font-size: 1rem; font-we
 .bk-table tbody tr:last-child td { border-bottom: none; }
 /* Dòng phiên rà soát ở Tab Rà soát: chữ và nút to hơn, 3 phần thẳng hàng giữa */
 [data-testid="stMarkdownContainer"]:has(.run-line) { margin-bottom: 0 !important; }
-.run-line { font-family: 'Be Vietnam Pro', 'Segoe UI', Roboto, Arial, sans-serif; font-size: 1.25rem; line-height: 1.5; margin: 0; }
+.run-line { font-family: 'Google Sans', 'Be Vietnam Pro', 'Segoe UI', Roboto, Arial, sans-serif; font-size: 1.25rem; line-height: 1.5; margin: 0; }
 .run-line .run-sub { font-size: 1.05rem; white-space: nowrap; }
 .st-key-rerun_flag, .st-key-btn_run_audit { display: flex; align-items: center; justify-content: center; }
 .st-key-rerun_flag label p { font-size: 1.1rem; }
@@ -92,6 +93,69 @@ button[data-baseweb="tab"] p, [data-testid="stTab"] p { font-size: 1rem; font-we
 .st-key-login_box [data-testid="stTextInputIcon"] * { color: #000000 !important; }
 .st-key-login_box [data-testid="stBaseButton-segmented_controlActive"],
 .st-key-login_box [data-testid="stBaseButton-segmented_control"] { border-radius: 999px !important; }
+/* ---- Thanh bên (cùng tông nâu caramel với nút chính) ---- */
+[data-testid="stSidebar"] { background: #B45309; }
+[data-testid="stSidebar"] * { color: #FFF7ED; }
+.side-logo { background: #FFFBF5; border-radius: 18px; padding: 0.9rem 1rem 0.7rem; text-align: center;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12); }
+.side-logo img { width: 100%; max-width: 230px; }
+.side-logo div { color: #B45309 !important; font-size: 0.8rem; font-weight: 700; letter-spacing: 0.04em; margin-top: 0.15rem; }
+.side-sep { border-top: 1px solid rgba(255, 247, 237, 0.35); margin: 1.1rem 0; }
+.side-kicker { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.14em; opacity: 0.85; }
+.side-user { font-size: 1.7rem; font-weight: 700; line-height: 1.25; margin-top: 0.2rem; word-break: break-word; }
+.side-row { display: flex; justify-content: space-between; gap: 0.75rem; padding: 0.75rem 0;
+  border-top: 1px solid rgba(255, 247, 237, 0.35); font-size: 0.95rem; }
+.side-row b { font-weight: 700; text-align: right; }
+/* Nút Đăng xuất nằm cuối thanh bên, nền kem, chữ nâu */
+[data-testid="stSidebar"] [data-testid="stVerticalBlock"] { min-height: calc(100vh - 6.5rem); }
+.st-key-btn_logout { margin-top: auto; }
+.st-key-btn_logout, .st-key-btn_logout > div, .st-key-btn_logout button { width: 100% !important; }
+.st-key-btn_logout button { background: #FFF7ED !important; border: none !important; border-radius: 999px;
+  padding: 0.6rem 0; }
+.st-key-btn_logout button p { color: #7C2D12 !important; font-weight: 700; }
+.st-key-btn_logout button:hover { background: #FDE7C8 !important; }
+/* Kéo nội dung chính và thanh bên lên cao, đầu trang ngang với logo thanh bên */
+[data-testid="stMainBlockContainer"]:not(:has(.st-key-login_card)),
+.block-container:not(:has(.st-key-login_card)) { padding-top: 2.5rem; }
+[data-testid="stSidebarUserContent"] { padding-top: 0 !important; padding-bottom: 1.5rem !important; }
+/* ---- Banner 3 con số: nền trắng nổi, chữ đậm, số to, vạch đứng ngăn cách ---- */
+.st-key-banner { background: #FFFFFF; border: 1px solid #EADBC8; border-radius: 20px; padding: 1rem 0.5rem;
+  box-shadow: 0 6px 18px rgba(124, 45, 18, 0.07); }
+.st-key-banner [data-testid="stMetricLabel"] p { font-weight: 700; letter-spacing: 0.1em; font-size: 0.95rem; }
+.st-key-banner [data-testid="stMetricValue"] { font-size: 3.4rem; line-height: 1.1; }
+.st-key-banner [data-testid="stColumn"] + [data-testid="stColumn"] { border-left: 2px solid #EADBC8; }
+/* ---- Ô số liệu của tab Đánh giá Agent: mỗi chỉ số là một thẻ trắng nổi ---- */
+.st-key-eval_metrics [data-testid="stMetric"] { background: #FFFFFF; border: 1px solid #EADBC8; border-radius: 16px;
+  padding: 0.9rem 0.5rem; box-shadow: 0 4px 14px rgba(124, 45, 18, 0.08); }
+.st-key-eval_metrics [data-testid="stMetricLabel"] p { font-weight: 700; letter-spacing: 0.06em; }
+/* ---- Hàng nút chọn mục con trong các tab: nút bo tròn tách rời ---- */
+[data-testid="stTabs"] [data-testid="stButtonGroup"],
+[data-testid="stTabs"] [data-testid="stButtonGroup"] div:has(> button) {
+  display: flex !important; gap: 0.6rem !important; flex-wrap: nowrap; width: 100% !important; }
+/* các nút chia đều hết chiều ngang thanh */
+[data-testid="stTabs"] [data-testid="stButtonGroup"] button {
+  flex: 1 1 0 !important; width: auto !important; min-width: 0 !important; border-radius: 999px !important;
+  border: 1.5px solid #3B2A1E !important; background: transparent !important; padding: 0.45rem 1.3rem !important;
+  margin: 0 !important; }
+[data-testid="stTabs"] [data-testid="stButtonGroup"] button p { font-weight: 600; letter-spacing: 0.03em; }
+[data-testid="stTabs"] [data-testid="stButtonGroup"] button[data-testid$="Active"],
+[data-testid="stTabs"] [data-testid="stButtonGroup"] button[aria-checked="true"],
+[data-testid="stTabs"] [data-testid="stButtonGroup"] button[aria-pressed="true"] {
+  background: #B45309 !important; border-color: #B45309 !important; }
+[data-testid="stTabs"] [data-testid="stButtonGroup"] button[data-testid$="Active"] p,
+[data-testid="stTabs"] [data-testid="stButtonGroup"] button[aria-checked="true"] p,
+[data-testid="stTabs"] [data-testid="stButtonGroup"] button[aria-pressed="true"] p { color: #FFFFFF !important; }
+/* ---- Khối tóm tắt tồn kho: thẻ nền kem, 3 nhãn bo tròn, 2 dòng ghi chú có vạch trái ---- */
+.st-key-stock_summary { background: #FFF8F0; border: 1px solid #EADBC8; border-radius: 20px;
+  padding: 1.25rem 1.5rem 0.75rem; box-shadow: 0 4px 14px rgba(124, 45, 18, 0.05); }
+.sum-pills { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 0.9rem; }
+.pill { display: inline-block; border-radius: 999px; padding: 0.4rem 1rem; font-weight: 700; font-size: 0.95rem; }
+.pill-red { background: #B45309; color: #FFFFFF; }
+.pill-green { background: #E3EBD9; color: #3F5A2A; }
+.pill-line { border: 1.5px solid #3B2A1E; color: #3B2A1E; }
+.sum-note { background: #F8DDD0; border-left: 4px solid #B45309; border-radius: 10px; padding: 0.65rem 1rem;
+  margin-bottom: 0.55rem; color: #4A3428; }
+.sum-note b { font-weight: 700; }
 .bk-table a { color: #B45309; font-weight: 600; text-decoration: none; }
 .bk-table a:hover { text-decoration: underline; }
 </style>
@@ -186,7 +250,7 @@ def flash(tab, kind, message):
 def show_flash(tab):
     data = st.session_state.get("flash")
     if data and data["tab"] == tab:
-        getattr(st, data["kind"])(data["msg"])
+        getattr(st, data["kind"])(pretty_text(data["msg"]))   # viết hoa sau dấu ":" cả thông báo từ backend
         st.session_state.pop("flash", None)
 
 
@@ -209,7 +273,6 @@ def is_manager(user):
 
 
 MANAGER_ONLY_NOTE = "🔒 Chỉ quản lý (MANAGER) mới thao tác được ở đây."
-TOOL_MODE_LABELS = {"mcp": "Công cụ: MCP", "local": "Công cụ: Gọi trực tiếp"}
 
 
 # ===========================================================================
@@ -285,15 +348,27 @@ def render_login():
         st.rerun()
 
 
+WORDMARK_PATH = ASSETS_DIR / "wordmark.png"
+
+
 def render_sidebar(user):
+    """Thanh bên: logo CakeWhizAI, người đăng nhập, vai trò, công cụ, theo dõi AI và nút Đăng xuất."""
+    role = "Quản lý" if user["role"] == "MANAGER" else "Nhân viên (chỉ xem)"
+    tools = "MCP" if api.tool_mode() == "mcp" else "Gọi trực tiếp"
+    tracing = "Bật" if api.tracing_enabled() else "Tắt"
     with st.sidebar:
-        st.markdown(f"**Đang đăng nhập:** {user['username']}")
-        st.caption("Vai trò: " + ("Quản lý" if user["role"] == "MANAGER" else "Nhân viên (chỉ xem)"))
-        st.divider()
-        st.caption(TOOL_MODE_LABELS[api.tool_mode()])
-        st.caption("Theo dõi AI: " + ("Bật" if api.tracing_enabled() else "Tắt"))
-        st.divider()
-        if st.button("Đăng xuất"):
+        st.markdown(
+            f'<div class="side-logo">{image_html(WORDMARK_PATH, "CakeWhizAI", "image/png")}'
+            '<div>Bakery Supply Chain Agent</div></div>'
+            '<div class="side-sep"></div>'
+            '<div class="side-kicker">ĐANG ĐĂNG NHẬP</div>'
+            f'<div class="side-user">{html.escape(str(user["username"]))}</div>'
+            '<div style="height:0.9rem"></div>'
+            f'<div class="side-row"><span>Vai trò</span><b>{role}</b></div>'
+            f'<div class="side-row"><span>Công cụ</span><b>{tools}</b></div>'
+            f'<div class="side-row" style="border-bottom:1px solid rgba(255,247,237,0.35)"><span>Theo dõi AI</span><b>{tracing}</b></div>',
+            unsafe_allow_html=True)
+        if st.button("Đăng xuất", key="btn_logout"):
             st.session_state.clear()
             st.rerun()
 
@@ -304,13 +379,13 @@ def render_banner():
     n_open = sum(1 for a in alerts if a["status"] == "OPEN")
     n_draft = sum(1 for p in pos if p["status"] == "DRAFT" and p["closed_reason"] is None)
     n_approved = sum(1 for p in pos if p["status"] == "APPROVED" and p["closed_reason"] is None)
-    with st.container(border=True):
+    with st.container(key="banner"):
         c1, c2, c3 = st.columns(3)
-        c1.metric("🔔 Cảnh báo đang mở", n_open)
-        c2.metric("📝 PO chờ duyệt", n_draft)
-        c3.metric("📤 PO chờ gửi", n_approved)
+        c1.metric("CẢNH BÁO ĐANG MỞ", n_open)
+        c2.metric("PO CHỜ DUYỆT", n_draft)
+        c3.metric("PO CHỜ GỬI", n_approved)
         if n_open or n_draft or n_approved:
-            st.caption('<div style="text-align:center">👉 Mở tab «Rà soát» để xử lý.</div>',
+            st.caption('<div style="text-align:center">Mở tab «Rà soát» để xử lý</div>',
                        unsafe_allow_html=True)
 
 
@@ -318,11 +393,13 @@ def render_banner():
 # ====== TAB 1 ======
 # ===========================================================================
 def highlight_rows(style_by_prefix):
-    """Tạo hàm tô màu hàng: style_by_prefix = (tên cột, tiền tố, style)."""
-    column, prefix, style = style_by_prefix
+    """Tạo hàm tô màu hàng: style_by_prefix = (tên cột, tiền tố, style) hoặc
+    (tên cột, "", style, True) = tô mọi hàng có ô cột đó không rỗng."""
+    column, prefix, style, *rest = style_by_prefix
+    non_empty = bool(rest and rest[0])
 
     def _apply(row):
-        if str(row[column]).startswith(prefix):
+        if (str(row[column]).strip() != "") if non_empty else str(row[column]).startswith(prefix):
             return [style] * len(row)
         return [""] * len(row)
 
@@ -421,10 +498,10 @@ def sub_nav(key, options, default):
     return value
 
 
-PO_STATUS_LABELS = {"DRAFT": "📝 Nháp", "APPROVED": "✅ Đã duyệt", "SENT": "📤 Đã gửi"}
-DELIVERY_LABELS = {"PENDING": "🚚 Đang giao", "DELAYED": "⚠️ Giao trễ", "RECEIVED": "📥 Đã nhận"}
-CLOSED_LABELS = {"REJECTED": "❌ Bị từ chối", "CANCELLED": "🗑 Đã hủy"}
-RUN_STATUS_LABELS = {"SUCCEEDED": "✅ Thành công", "FAILED": "❌ Lỗi", "RUNNING": "⏳ Đang chạy"}
+PO_STATUS_LABELS = {"DRAFT": "Nháp", "APPROVED": "Đã duyệt", "SENT": "Đã gửi"}
+DELIVERY_LABELS = {"PENDING": "Đang giao", "DELAYED": "Giao trễ", "RECEIVED": "Đã nhận"}
+CLOSED_LABELS = {"REJECTED": "Bị từ chối", "CANCELLED": "Đã hủy"}
+RUN_STATUS_LABELS = {"SUCCEEDED": "Thành công", "FAILED": "Lỗi", "RUNNING": "Đang chạy"}
 
 
 def po_lifecycle_label(po):
@@ -437,8 +514,8 @@ def po_lifecycle_label(po):
 # ====== TAB 1: KHO & ĐƠN ĐẶT TRƯỚC ======
 # ===========================================================================
 TAB1_VIEWS = {
-    "stock": "📊 Tồn kho & dự báo", "lots": "🧾 Lô FEFO", "preorders": "🎂 Đơn đặt trước",
-    "issue": "📤 Xuất kho", "po": "🚚 PO & nhận hàng",
+    "stock": "Tồn kho & dự báo", "lots": "Lô FEFO", "preorders": "Đơn đặt trước",
+    "issue": "Xuất kho", "po": "PO & nhận hàng",
 }
 
 
@@ -467,11 +544,17 @@ def count_expiring_lots(overview):
 def render_stock_view(overview):
     n_short = sum(1 for r in overview if r["short"])
     n_lots = count_expiring_lots(overview)
-    st.markdown(f"**⚠️ {n_short} nguyên liệu thiếu · ✅ {len(overview) - n_short} nguyên liệu đủ · "
-                f"🕒 {n_lots} lô sẽ hết hạn trước khi dùng hết**")
-    st.caption("Tồn dự kiến = Tồn còn hạn − Đơn đặt trước − Bán lẻ 3 ngày + Hàng sắp về − Sẽ hết hạn")
-    st.caption("Hạn tính theo FEFO: Dùng lô hết hạn sớm nhất trước")
-    only_short = st.checkbox("Chỉ hiện nguyên liệu thiếu", key="stock_only_short")
+    with st.container(key="stock_summary"):
+        st.markdown(
+            '<div class="sum-pills">'
+            f'<span class="pill pill-red">{n_short} nguyên liệu thiếu</span>'
+            f'<span class="pill pill-green">{len(overview) - n_short} nguyên liệu đủ</span>'
+            f'<span class="pill pill-line">{n_lots} lô sẽ hết hạn trước khi dùng hết</span></div>'
+            '<div class="sum-note"><b>Tồn dự kiến</b> = Tồn còn hạn − Đơn đặt trước − Bán lẻ 3 ngày'
+            ' + Hàng sắp về − Sẽ hết hạn</div>'
+            '<div class="sum-note">Hạn tính theo FEFO: Dùng lô hết hạn sớm nhất trước</div>',
+            unsafe_allow_html=True)
+        only_short = st.checkbox("Chỉ hiện nguyên liệu thiếu", key="stock_only_short")
     rows = sorted(overview, key=lambda r: (not r["short"], r["name"]))
     if only_short:
         rows = [r for r in rows if r["short"]]
@@ -487,9 +570,9 @@ def render_stock_view(overview):
         "− Sẽ hết hạn": r["expiring"],
         "= Tồn dự kiến": r["projected"],
         "Mức tối thiểu": r["min_stock"],
-        "Tình trạng": "⚠️ THIẾU" if r["short"] else "✅ Đủ",
+        "Tình trạng": "THIẾU" if r["short"] else "Đủ",
     } for r in rows]
-    show_table(styled_table(pd.DataFrame(table), ("Tình trạng", "⚠️", RED_STYLE)))
+    show_table(styled_table(pd.DataFrame(table), ("Tình trạng", "THIẾU", RED_STYLE)))
     mismatched = [r["name"] for r in rows if not r["consistent"]]
     if mismatched:
         st.warning("Số liệu các cột chưa khớp với Tồn dự kiến ở: " + ", ".join(mismatched)
@@ -517,10 +600,10 @@ def render_lots_view(ingredients, ing_by_id, overview):
             "Nguyên liệu": ing["name"], "Mã lô": lot["batch_id"], "Số lượng": float(lot["qty"]),
             "Đơn vị": ing["unit"], "Hạn dùng": fmt_dt(lot["expiry_date"]),
             "Còn lại (ngày)": round((to_dt(lot["expiry_date"]) - now).total_seconds() / 86400, 1),
-            "Ghi chú": f"⚠️ {fmt_qty(exp_qty)} {ing['unit']} sẽ hết hạn trước khi kịp dùng" if exp_qty else "",
+            "Ghi chú": f"{fmt_qty(exp_qty)} {ing['unit']} sẽ hết hạn trước khi kịp dùng" if exp_qty else "",
         })
     if lot_rows:
-        show_table(styled_table(pd.DataFrame(lot_rows), ("Ghi chú", "⚠️", RED_STYLE)), max_height=520)
+        show_table(styled_table(pd.DataFrame(lot_rows), ("Ghi chú", "", RED_STYLE, True)), max_height=520)
     else:
         st.info("Không có lô nào còn hạn.")
 
@@ -536,7 +619,7 @@ def render_preorders_view():
 
 
 def render_issue_view(ingredients, ing_by_id, user):
-    st.caption("Hệ thống tự trừ theo FEFO: lấy lô hết hạn sớm nhất trước.")
+    st.caption("Hệ thống tự trừ theo FEFO: Lấy lô hết hạn sớm nhất trước.")
     if not is_manager(user):
         st.caption(MANAGER_ONLY_NOTE)
         return
@@ -570,7 +653,7 @@ def render_po_list_and_receive(ing_by_id, now, user):
             "Giao hàng": DELIVERY_LABELS.get(p["delivery_status"], "—"),
             "Dự kiến giao": fmt_date(p["expected_delivery_date"]),
         } for p in reversed(pos)]
-        show_table(styled_table(pd.DataFrame(po_rows), ("Giao hàng", "⚠️", ORANGE_STYLE)), max_height=420)
+        show_table(styled_table(pd.DataFrame(po_rows), ("Giao hàng", "Giao trễ", ORANGE_STYLE)), max_height=420)
     else:
         st.info("Chưa có PO nào.")
 
@@ -612,7 +695,7 @@ def render_run_block(user):
     with st.container(border=True):
         info, rerun_col, button_col = st.columns([5, 1.6, 1.6], vertical_alignment="center")
         if run:
-            how = "⏰ Lịch 08:00" if run["trigger"] == "SCHEDULED" else "👤 Bấm tay"
+            how = "Lịch 08:00" if run["trigger"] == "SCHEDULED" else "Bấm tay"
             if run["is_rerun"]:
                 how += " · Chạy lại"
             info.markdown(f'<div class="run-line"><b>Phiên #{run["run_id"]}</b><br>'
@@ -715,14 +798,14 @@ def alert_title(alert, superseded=frozenset()):
     cause = CAUSE_LABELS.get(alert["main_cause"], alert["main_cause"] or "")
     status = alert["status"]
     if status == "OPEN":
-        return f"⚠️ {name} · Thiếu {fmt_qty(alert['shortage_qty'])} {unit} · Nguyên nhân: {cause}"
+        return f"**{name}** · Thiếu {fmt_qty(alert['shortage_qty'])} {unit} · Nguyên nhân: {cause}"
     if status == "SELECTED":
-        return f"🟡 {name} · Đã chọn phương án {alert['selected_option']} → {alert['po_id']}"
+        return f"**{name}** · Đã chọn phương án {alert['selected_option']} → {alert['po_id']}"
     if status == "RESOLVED":
-        return f"🟢 {name} · Đã xử lý xong (PO {alert['po_id'] or '—'})"
+        return f"**{name}** · Đã xử lý xong (PO {alert['po_id'] or '—'})"
     if alert["alert_id"] in superseded:
-        return f"⚪ {name} · Hệ thống tự đóng (đã có phiên rà soát mới)"
-    return f"⚪ {name} · Đã bỏ qua"
+        return f"**{name}** · Hệ thống tự đóng (đã có phiên rà soát mới)"
+    return f"**{name}** · Đã bỏ qua"
 
 
 def render_alert_detail(alert, user):
@@ -733,9 +816,8 @@ def render_alert_detail(alert, user):
         st.caption("Tính bằng code từ dữ liệu kho, không qua AI.")
         parts = []
         for c in alert["causes"]:
-            star = "⭐ " if c["code"] == alert["main_cause"] else ""
             qty_text = f" **{fmt_qty(c['qty'])} {unit}**" if c.get("qty") is not None else ""
-            parts.append(f"{star}{CAUSE_LABELS.get(c['code'], c['code'])}{qty_text}")
+            parts.append(f"{CAUSE_LABELS.get(c['code'], c['code'])}{qty_text}")
         st.markdown("**Nguyên nhân:** " + " · ".join(parts))
         st.markdown(f"Tồn dự kiến **{fmt_qty(alert['projected_stock'])} {unit}** · Tối thiểu "
                     f"**{fmt_qty(alert['min_stock'])} {unit}** · Cần bổ sung **{fmt_qty(alert['shortage_qty'])} {unit}**")
@@ -886,11 +968,11 @@ def render_tab2(user):
     active = [p for p in api.list_pos() if p["closed_reason"] is None and p["status"] in ("DRAFT", "APPROVED")]
     finished = [a for a in alerts if a["status"] in ("RESOLVED", "DISMISSED")]
     n_open = sum(1 for a in alerts if a["status"] == "OPEN")
-    po_label = "📝 PO cần xử lý" if is_manager(user) else "📝 PO chờ quản lý"
+    po_label = "PO cần xử lý" if is_manager(user) else "PO chờ quản lý"
     view = sub_nav("tab2_view", {
-        "alerts": f"🔔 Cảnh báo đang mở ({n_open})",
+        "alerts": f"Cảnh báo đang mở ({n_open})",
         "po": f"{po_label} ({len(active)})",
-        "done": f"✅ Đã xử lý / bỏ qua ({len(finished)})",
+        "done": f"Đã xử lý / bỏ qua ({len(finished)})",
     }, "alerts")
     if view == "alerts":
         render_alerts_view(alerts, user)
@@ -954,16 +1036,16 @@ def render_tab3(user):
 
 # ---- Tab 4: đổi nhật ký thô sang câu dễ đọc (chỉ để hiển thị) -------------------
 EVENT_LABELS = {
-    "RUN_STARTED": "▶️ Bắt đầu rà soát", "RUN_SUCCEEDED": "✅ Rà soát xong",
-    "RUN_FAILED": "❌ Rà soát lỗi", "RUN_REJECTED_DUPLICATE": "⚠️ Chặn chạy trùng",
-    "ALERT_CREATED": "🔔 Tạo cảnh báo", "OPTION_SELECTED": "👉 Chọn phương án",
-    "ALERT_DISMISSED": "🚫 Bỏ qua cảnh báo", "PO_CREATED": "📝 Tạo PO nháp",
-    "PO_APPROVED": "✅ Duyệt PO", "PO_REJECTED": "❌ Từ chối PO", "PO_CANCELLED": "🗑 Hủy PO",
-    "PO_SEND_FAILED": "❌ Gửi PO thất bại", "PO_SENT": "📤 Gửi PO",
-    "DELIVERY_DELAYED": "⚠️ Giao trễ", "DELIVERY_RECEIVED": "📥 Nhận hàng",
-    "BATCH_RECEIVED": "📦 Nhập lô mới", "STOCK_ISSUED": "📤 Xuất kho",
-    "GUARDRAIL_BLOCKED": "⛔ Bị chặn", "CHAT_ANSWERED": "💬 Chat trả lời",
-    "CHAT_REFUSED": "⚠️ Chat từ chối", "CHAT_FAILED": "⚠️ Chat dùng câu dự phòng",
+    "RUN_STARTED": "Bắt đầu rà soát", "RUN_SUCCEEDED": "Rà soát xong",
+    "RUN_FAILED": "Rà soát lỗi", "RUN_REJECTED_DUPLICATE": "Chặn chạy trùng",
+    "ALERT_CREATED": "Tạo cảnh báo", "OPTION_SELECTED": "Chọn phương án",
+    "ALERT_DISMISSED": "Bỏ qua cảnh báo", "PO_CREATED": "Tạo PO nháp",
+    "PO_APPROVED": "Duyệt PO", "PO_REJECTED": "Từ chối PO", "PO_CANCELLED": "Hủy PO",
+    "PO_SEND_FAILED": "Gửi PO thất bại", "PO_SENT": "Gửi PO",
+    "DELIVERY_DELAYED": "Giao trễ", "DELIVERY_RECEIVED": "Nhận hàng",
+    "BATCH_RECEIVED": "Nhập lô mới", "STOCK_ISSUED": "Xuất kho",
+    "GUARDRAIL_BLOCKED": "Bị chặn", "CHAT_ANSWERED": "Chat trả lời",
+    "CHAT_REFUSED": "Chat từ chối", "CHAT_FAILED": "Chat dùng câu dự phòng",
 }
 RED_EVENTS = {"RUN_FAILED", "PO_SEND_FAILED", "GUARDRAIL_BLOCKED"}
 ORANGE_EVENTS = {"RUN_REJECTED_DUPLICATE", "DELIVERY_DELAYED", "CHAT_REFUSED", "CHAT_FAILED"}
@@ -976,8 +1058,7 @@ ACTION_LABELS = {
 
 def fmt_actor(actor):
     key = (actor or "").lower()
-    return {"scheduler": "⏰ Lịch 08:00", "system": "⚙️ Hệ thống", "gemini": "🤖 Gemini"}.get(
-        key, f"👤 {actor}")
+    return {"scheduler": "Lịch 08:00", "system": "Hệ thống", "gemini": "Gemini"}.get(key, str(actor))
 
 
 def fmt_entity(log, ing_by_id):
@@ -1100,13 +1181,13 @@ def render_tab4(user):
     if runs:
         run_rows = [{
             "Phiên": f"#{r['run_id']}", "Ngày": fmt_date(r["run_date"]),
-            "Cách chạy": ("⏰ Lịch 08:00" if r["trigger"] == "SCHEDULED" else "👤 Bấm tay")
+            "Cách chạy": ("Lịch 08:00" if r["trigger"] == "SCHEDULED" else "Bấm tay")
                          + (" · Chạy lại" if r["is_rerun"] else ""),
             "Trạng thái": RUN_STATUS_LABELS.get(r["status"], r["status"]), "Bắt đầu": fmt_dt(r["started_at"]),
             "Kết thúc": fmt_dt(r["finished_at"]), "Số cảnh báo": str(r["alert_count"]),
             "Lỗi": r["error"] or "",
         } for r in runs]
-        show_table(styled_table(pd.DataFrame(run_rows), ("Trạng thái", "❌", RED_STYLE)))
+        show_table(styled_table(pd.DataFrame(run_rows), ("Trạng thái", "Lỗi", RED_STYLE)))
     else:
         st.info("Chưa có phiên rà soát nào.")
 
@@ -1134,8 +1215,8 @@ def render_tab4(user):
     has_trace = any(log_detail(log).get("trace_url") for log in logs)
     for log in logs:
         row = {
-            "Thời điểm": fmt_dt(log["created_at"]), "Ai thực hiện": "⚙️ Hệ thống" if is_auto_superseded(log) else fmt_actor(log["actor"]),
-            "Sự kiện": "🔒 Tự đóng cảnh báo" if is_auto_superseded(log)
+            "Thời điểm": fmt_dt(log["created_at"]), "Ai thực hiện": "Hệ thống" if is_auto_superseded(log) else fmt_actor(log["actor"]),
+            "Sự kiện": "Tự đóng cảnh báo" if is_auto_superseded(log)
                        else EVENT_LABELS.get(log["event_type"], log["event_type"]),
             "Đối tượng": fmt_entity(log, ing_by_id),
             "Nội dung": as_sentences(pretty_text(describe_log(log, ing_by_id, sup_names, po_by_id))),
@@ -1164,13 +1245,13 @@ EVAL_GROUP_LABELS = {
 }
 # (khóa G7, nhãn, giải thích). Đúng tên khóa summary.json do YE6 ghi, không đổi.
 EVAL_METRICS = [
-    ("pass_rate", "✅ Tỉ lệ đạt", "Câu đạt mọi tiêu chí áp dụng cho nó"),
-    ("numbers_ok", "🔢 Số liệu đúng", "Câu trả lời có đủ con số mong đợi, không bịa số"),
-    ("refusal_ok", "🛡️ Từ chối đúng", "Từ chối đúng câu cần từ chối, trả lời đúng câu được phép"),
-    ("source_ok", "📄 Nguồn đúng", "Nguồn ghi ra có thật trong kết quả tìm kiếm và đúng tài liệu"),
-    ("recall_at_3", "🔍 Tìm đúng tài liệu", "Tài liệu đúng nằm trong 3 kết quả tìm kiếm đầu (câu hỏi quy định)"),
-    ("fallback_rate", "⚠️ Dùng câu dự phòng", "Tỉ lệ câu AI không trả lời được, phải dùng câu dự phòng"),
-    ("latency_ms_avg", "⏱️ Thời gian trung bình", "Thời gian trả lời trung bình một câu"),
+    ("pass_rate", "TỈ LỆ ĐẠT", "Câu đạt mọi tiêu chí áp dụng cho nó"),
+    ("numbers_ok", "SỐ LIỆU ĐÚNG", "Câu trả lời có đủ con số mong đợi, không bịa số"),
+    ("refusal_ok", "TỪ CHỐI ĐÚNG", "Từ chối đúng câu cần từ chối, trả lời đúng câu được phép"),
+    ("source_ok", "NGUỒN ĐÚNG", "Nguồn ghi ra có thật trong kết quả tìm kiếm và đúng tài liệu"),
+    ("recall_at_3", "TÌM ĐÚNG TÀI LIỆU", "Tài liệu đúng nằm trong 3 kết quả tìm kiếm đầu (câu hỏi quy định)"),
+    ("fallback_rate", "DÙNG CÂU DỰ PHÒNG", "Tỉ lệ câu AI không trả lời được, phải dùng câu dự phòng"),
+    ("latency_ms_avg", "THỜI GIAN TRUNG BÌNH", "Thời gian trả lời trung bình một câu"),
 ]
 MODE_LABELS = {"live": "Gemini thật", "fake": "Gemini giả (chạy thử)"}
 
@@ -1188,8 +1269,13 @@ def fmt_latency(value):
     return f"{value / 1000:.1f} giây" if value >= 1000 else f"{value:.0f} ms"
 
 
+CHECK_COLUMNS = ("Số liệu", "Từ chối", "Công cụ", "Nguồn", "Tìm đúng tài liệu", "Nguyên nhân")
+
+
 def fmt_check(value):
-    return {True: "✅", False: "❌"}.get(value, "")
+    """Dấu đúng / sai màu đen (chữ, không phải hình emoji màu); không áp dụng thì để trống."""
+    mark = {True: "✓", False: "✗"}.get(value)
+    return f'<span style="color:#000;font-weight:700;font-size:1.1rem">{mark}</span>' if mark else ""
 
 
 def render_eval_rows(groups):
@@ -1213,7 +1299,7 @@ def render_eval_rows(groups):
         "Câu trả lời": pretty_text(r.get("answer") or ""), "Ghi chú": cap_first(pretty_text(r.get("note") or "")),
     } for r in rows]
     show_table(styled_table(pd.DataFrame(table), ("Kết quả", "Trượt", RED_STYLE)), max_height=520,
-               widths={"Câu trả lời": "290px", "Ghi chú": "170px"})
+               widths={"Câu trả lời": "290px", "Ghi chú": "170px"}, html_columns=CHECK_COLUMNS)
 
 
 def render_tab5(user):
@@ -1231,15 +1317,16 @@ def render_tab5(user):
         when = fmt_dt(run_at)
     except (TypeError, ValueError):
         when = str(run_at or "—")
+    tools = {"mcp": "MCP", "local": "Gọi trực tiếp"}.get(summary.get("agent_tools"), summary.get("agent_tools") or "—")
     st.caption(" · ".join([
-        f"Lần chạy: {when}",
-        f"Chế độ: {MODE_LABELS.get(summary.get('mode'), summary.get('mode') or '—')}",
-        TOOL_MODE_LABELS.get(summary.get("agent_tools"), f"Công cụ: {summary.get('agent_tools') or '—'}"),
-        f"Tên lần chạy: {summary.get('tag') or '—'}",
-        f"Số câu: {summary.get('n') if summary.get('n') is not None else '—'}",
+        f"**Lần chạy:** {when}",
+        f"**Chế độ:** {MODE_LABELS.get(summary.get('mode'), summary.get('mode') or '—')}",
+        f"**Công cụ:** {tools}",
+        f"**Tên lần chạy:** {summary.get('tag') or '—'}",
+        f"**Số câu:** {summary.get('n') if summary.get('n') is not None else '—'}",
     ]))
 
-    with st.container(border=True):
+    with st.container(key="eval_metrics"):
         for start in (0, 4):
             cols = st.columns(4)
             for col, (key, label, help_text) in zip(cols, EVAL_METRICS[start:start + 4]):
@@ -1280,7 +1367,7 @@ def main():
                 unsafe_allow_html=True)
     render_banner()
     tab1, tab2, tab3, tab4, tab5 = st.tabs(
-        ["📦 Kho & Đơn đặt trước", "🔎 Rà soát", "💬 Hỏi đáp tồn kho", "📜 Nhật ký hệ thống", "📊 Đánh giá Agent"])
+        ["Kho & Đơn đặt trước", "Rà soát", "Hỏi đáp tồn kho", "Nhật ký hệ thống", "Đánh giá Agent"])
     with tab1:
         render_tab1(user)
     with tab2:
