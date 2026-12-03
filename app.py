@@ -7,12 +7,14 @@ Nguyên tắc: file này CHỈ nhận thao tác và hiển thị, KHÔNG chứa 
 lấy qua services/ui_api.py (contracts Mục 11), kể cả MOQ và cảnh báo số lượng.
 Chạy data/init_db.py trước lần đầu.
 """
+import base64
 import html
 import json
 import os
 import re
 from datetime import date, datetime, timedelta
 from datetime import time as dtime
+from pathlib import Path
 
 import pandas as pd
 import streamlit as st
@@ -20,7 +22,10 @@ import streamlit as st
 # Mọi hàm backend lấy qua services/ui_api.py (contracts Mục 11).
 from services import ui_api as api
 
-st.set_page_config(page_title="Trợ lý cung ứng tiệm bánh", page_icon="🥐", layout="wide")
+ASSETS_DIR = Path(__file__).resolve().parent / "assets"
+FAVICON_PATH = ASSETS_DIR / "favicon.png"
+st.set_page_config(page_title="CakeWhizAI", layout="wide",
+                   page_icon=str(FAVICON_PATH) if FAVICON_PATH.exists() else "🧁")
 
 # Font Be Vietnam Pro (tải từ Google Fonts) + vài chỉnh nhỏ cho đồng bộ màu với .streamlit/config.toml.
 # Mất mạng thì dùng font dự phòng có sẵn trên máy: Segoe UI (Windows), Roboto, Arial.
@@ -62,6 +67,26 @@ button[data-baseweb="tab"] p, [data-testid="stTab"] p { font-size: 1rem; font-we
     flex: 1 1 0; justify-content: center; }
 [data-testid="stTab"][data-focus-visible] { box-shadow: none; }
 /* Link "Xem chi tiết AI" trong bảng nhật ký */
+/* Trang đăng nhập: một khối bo tròn, trái ảnh, phải form, 2 nửa sát nhau */
+[data-testid="stMainBlockContainer"]:has(.st-key-login_card),
+.block-container:has(.st-key-login_card) { padding-top: 0; padding-bottom: 0; }
+/* căn giữa theo chiều dọc: khung cao 390px, trừ khoảng ~2rem của các khối CSS ẩn phía trên */
+.st-key-login_card { max-width: 780px; margin: max(3.5rem, calc(50vh - 195px - 2rem)) auto 0; background: #FFFFFF; border: 1px solid #EADBC8;
+  border-radius: 24px; overflow: hidden; box-shadow: 0 8px 28px rgba(124, 45, 18, 0.08); }
+.st-key-login_card [data-testid="stHorizontalBlock"] { gap: 0 !important; align-items: stretch; }
+.st-key-login_card [data-testid="stColumn"] { padding: 0 !important; }
+.login-art img { display: block; width: 100%; height: 390px; object-fit: cover; }
+.st-key-login_box { height: 390px; padding: 1.25rem 2rem; justify-content: center; gap: 0.4rem; }
+.login-title { color: #7C2D12; font-size: 1.5rem !important; font-weight: 700; line-height: 1.2; }
+.login-sub { margin: 0.3rem 0 0.6rem; color: #8A6A55; font-size: 1rem; }
+.st-key-login_box [data-testid="stFormSubmitButton"],
+.st-key-login_box [data-testid="stFormSubmitButton"] > div { width: 100% !important; }
+.st-key-login_box [data-testid="stFormSubmitButton"] button { width: 100% !important; height: 2.75rem;
+  border-radius: 999px; font-size: 1rem; font-weight: 600; }
+.st-key-login_box [data-testid="stIconMaterial"], .st-key-login_box [data-testid="stTextInputIcon"],
+.st-key-login_box [data-testid="stTextInputIcon"] * { color: #000000 !important; }
+.st-key-login_box [data-testid="stBaseButton-segmented_controlActive"],
+.st-key-login_box [data-testid="stBaseButton-segmented_control"] { border-radius: 999px !important; }
 .bk-table a { color: #B45309; font-weight: 600; text-decoration: none; }
 .bk-table a:hover { text-decoration: underline; }
 </style>
@@ -185,25 +210,71 @@ TOOL_MODE_LABELS = {"mcp": "Công cụ: MCP", "local": "Công cụ: Gọi trực
 # ===========================================================================
 # Đăng nhập, thanh bên, banner
 # ===========================================================================
+LOGIN_ART_PATH = ASSETS_DIR / "login_art.jpg"
+ROLE_LABELS = {"STAFF": ":material/person: Nhân viên (chỉ xem)", "MANAGER": ":material/key: Quản lý"}
+
+
+def image_html(path, alt, mime):
+    """Ảnh dạng <img> base64 (để chỉnh cỡ, bo góc bằng CSS). Thiếu file thì hiện chữ thay thế."""
+    try:
+        data = base64.b64encode(path.read_bytes()).decode()
+    except OSError:
+        return f'<h1 style="color:#7C2D12;text-align:center;padding:4rem 0">{alt}</h1>'
+    return f'<img src="data:{mime};base64,{data}" alt="{alt}">'
+
+
+def _with_icon(widget, *args, icon=None, **kwargs):
+    """Gọi widget có icon; Streamlit bản cũ chưa có tham số icon thì bỏ icon."""
+    try:
+        return widget(*args, icon=icon, **kwargs)
+    except TypeError:
+        return widget(*args, **kwargs)
+
+
+def pick_role():
+    """Hai nút bo tròn Nhân viên / Quản lý; bản cũ chưa có segmented_control thì dùng radio."""
+    if hasattr(st, "segmented_control"):
+        args = dict(default="STAFF", key="login_role", format_func=ROLE_LABELS.get, selection_mode="single")
+        try:      # dài ngang bằng các ô bên dưới; bản cũ chưa có width="stretch"
+            role = st.segmented_control("Vai trò", list(ROLE_LABELS), width="stretch", **args)
+        except TypeError:
+            role = st.segmented_control("Vai trò", list(ROLE_LABELS), **args)
+        return role or "STAFF"
+    return st.radio("Vai trò", list(ROLE_LABELS), horizontal=True,
+                    format_func=lambda r: ROLE_LABELS[r].split(" ", 1)[1])
+
+
 def render_login():
     """Đăng nhập: bắt buộc tên. Quản lý kiểm tra PIN riêng qua services/auth.py (sai 5 lần thì khóa
-    5 phút); giao diện không tự so PIN. Vai trò lấy từ kết quả đăng nhập, không lấy từ ô chọn."""
-    st.title("🥐 Trợ lý cung ứng nguyên vật liệu - Tiệm bánh")
-    st.subheader("Đăng nhập")
-    with st.form("login_form"):
-        role = st.radio(
-            "Vai trò", ["STAFF", "MANAGER"], horizontal=True,
-            format_func=lambda r: "Nhân viên (chỉ xem)" if r == "STAFF" else "Quản lý")
-        name = st.text_input("Tên của bạn *", help="Bắt buộc, để nhật ký ghi đúng người thao tác.")
-        pin = st.text_input("Mã PIN quản lý (chỉ cần khi chọn Quản lý)", type="password")
-        submitted = st.form_submit_button("Đăng nhập", type="primary")
+    5 phút); giao diện không tự so PIN. Vai trò lấy từ kết quả đăng nhập, không lấy từ ô chọn.
+    Nhân viên không cần PIN (ô PIN để trống hay nhập gì cũng không dùng)."""
+    with st.container(key="login_card"):
+        left, right = st.columns(2)
+        with left:
+            st.markdown(f'<div class="login-art">{image_html(LOGIN_ART_PATH, "CakeWhizAI", "image/jpeg")}</div>',
+                        unsafe_allow_html=True)
+        with right:
+            box = st.container(key="login_box")
+    with box:
+        st.markdown('<div class="login-title">Đăng nhập</div>'
+                    '<div class="login-sub">Chọn vai trò và nhập tên để bắt đầu.</div>', unsafe_allow_html=True)
+        role = pick_role()
+        with st.form("login_form", border=False):
+            name = _with_icon(st.text_input, "Tên của bạn *", icon=":material/person:",
+                              help="Bắt buộc, để nhật ký ghi đúng người thao tác.")
+            pin = _with_icon(st.text_input, "Mã PIN *" if role == "MANAGER" else "Mã PIN",
+                             icon=":material/lock:", type="password", key="login_pin")
+            try:      # nút dài hết khung; Streamlit bản cũ chưa có width="stretch"
+                submitted = st.form_submit_button("Đăng nhập", type="primary", width="stretch")
+            except TypeError:
+                submitted = st.form_submit_button("Đăng nhập", type="primary", use_container_width=True)
     if submitted:
         if role == "MANAGER":
             user, message = api.login_manager(name, pin)
         else:
             user, message = api.login_staff(name)
         if user is None:
-            st.error(message)
+            box.error(message)
             return
         st.session_state["user"] = user
         st.rerun()
@@ -271,6 +342,12 @@ def _cell_text(value):
     return fmt_qty(value) if isinstance(value, float) else value
 
 
+def cap_first(text):
+    """Viết hoa chữ cái đầu: "thiếu: Chưa có quy định" -> "Thiếu: Chưa có quy định"."""
+    text = str(text or "")
+    return text[:1].upper() + text[1:]
+
+
 def link_html(url, text):
     """Thẻ <a> mở tab mới. Chỉ nhận link http(s); link lạ thì trả chuỗi rỗng."""
     url = str(url or "")
@@ -280,11 +357,12 @@ def link_html(url, text):
             f"{html.escape(text)}</a>")
 
 
-def show_table(data, max_height=None, html_columns=()):
+def show_table(data, max_height=None, html_columns=(), widths=None):
     """Vẽ bảng dạng HTML để căn giữa được cả TIÊU ĐỀ cột (st.dataframe không làm được).
     data: DataFrame, hoặc Styler đã tô màu hàng (styled_table, log_row_styler).
     max_height: bảng dài thì cuộn trong khung cao tối đa bấy nhiêu px, tiêu đề đứng yên.
-    html_columns: cột chứa HTML do code tự dựng (vd link_html), không escape; các cột khác luôn escape."""
+    html_columns: cột chứa HTML do code tự dựng (vd link_html), không escape; các cột khác luôn escape.
+    widths: {tên cột: độ rộng tối thiểu}, vd {"Ghi chú": "170px"}; cột chữ dài mặc định 260px."""
     styler = data if not isinstance(data, pd.DataFrame) else data.style
     columns = list(styler.data.columns)
     styler = styler.format(_cell_text, escape="html").hide(axis="index")
@@ -295,6 +373,9 @@ def show_table(data, max_height=None, html_columns=()):
     if left:
         styler = styler.set_properties(subset=left, **{"text-align": "left", "white-space": "normal",
                                                       "min-width": "260px"})
+    for column, width in (widths or {}).items():
+        if column in columns:
+            styler = styler.set_properties(subset=[column], **{"min-width": width, "width": width})
     table_html = " ".join(line.strip() for line in styler.to_html().splitlines())
     box = f' style="max-height:{max_height}px"' if max_height else ""
     st.markdown(f'<div class="bk-table"{box}>{table_html}</div>', unsafe_allow_html=True)
@@ -1124,9 +1205,10 @@ def render_eval_rows(groups):
         "Công cụ": fmt_check(r.get("tools_ok")), "Nguồn": fmt_check(r.get("source_ok")),
         "Tìm đúng tài liệu": fmt_check(r.get("retrieval_hit")), "Nguyên nhân": fmt_check(r.get("main_cause_ok")),
         "Thời gian": fmt_latency(r.get("latency_ms")),
-        "Câu trả lời": pretty_text(r.get("answer") or ""), "Ghi chú": r.get("note") or "",
+        "Câu trả lời": pretty_text(r.get("answer") or ""), "Ghi chú": cap_first(pretty_text(r.get("note") or "")),
     } for r in rows]
-    show_table(styled_table(pd.DataFrame(table), ("Kết quả", "Trượt", RED_STYLE)), max_height=520)
+    show_table(styled_table(pd.DataFrame(table), ("Kết quả", "Trượt", RED_STYLE)), max_height=520,
+               widths={"Câu trả lời": "290px", "Ghi chú": "170px"})
 
 
 def render_tab5(user):
