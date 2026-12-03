@@ -279,7 +279,7 @@ def texts(elements):
 
 def test_app_5_tabs_without_eval_files(app_env):
     at = run_app()
-    assert [t.label for t in at.tabs][-1] == "📊 Đánh giá Agent"
+    assert [t.label for t in at.tabs][-1] == "Đánh giá Agent"
     assert len(at.tabs) == 5
     assert any("Chưa có kết quả đánh giá" in t for t in texts(at.info))
     assert any("python -m evals.run" in t for t in texts(at.code))
@@ -289,15 +289,15 @@ def test_app_shows_eval_numbers(app_env):
     write_eval_files(app_env)
     at = run_app()
     metrics = {m.label: m.value for m in at.metric}
-    assert metrics["✅ Tỉ lệ đạt"] == "75%"
-    assert metrics["🔢 Số liệu đúng"] == "100%"
-    assert metrics["🛡️ Từ chối đúng"] == "—"          # null -> "—", không báo lỗi
-    assert metrics["📄 Nguồn đúng"] == "50%"
-    assert metrics["🔍 Tìm đúng tài liệu"] == "100%"
-    assert metrics["⚠️ Dùng câu dự phòng"] == "25%"
-    assert metrics["⏱️ Thời gian trung bình"] == "2.4 giây"
-    run_line = next(t for t in texts(at.caption) if t.startswith("Lần chạy"))
-    assert "Gemini thật" in run_line and "Công cụ: MCP" in run_line
+    assert metrics["TỈ LỆ ĐẠT"] == "75%"
+    assert metrics["SỐ LIỆU ĐÚNG"] == "100%"
+    assert metrics["TỪ CHỐI ĐÚNG"] == "—"          # null -> "—", không báo lỗi
+    assert metrics["NGUỒN ĐÚNG"] == "50%"
+    assert metrics["TÌM ĐÚNG TÀI LIỆU"] == "100%"
+    assert metrics["DÙNG CÂU DỰ PHÒNG"] == "25%"
+    assert metrics["THỜI GIAN TRUNG BÌNH"] == "2.4 giây"
+    run_line = next(t for t in texts(at.caption) if "Lần chạy" in t)
+    assert "Gemini thật" in run_line and "**Công cụ:** MCP" in run_line
     page = "\n".join(texts(at.markdown))
     assert "Hỏi quy định" in page and "P02" in page and "Thiếu: Tủ mát" in page   # viết hoa sau dấu ":"
 
@@ -306,7 +306,7 @@ def test_app_missing_summary_keys_show_dash(app_env):
     write_eval_files(app_env, summary={"pass_rate": 0.5})
     at = run_app()
     metrics = {m.label: m.value for m in at.metric}
-    assert metrics["✅ Tỉ lệ đạt"] == "50%" and metrics["🔍 Tìm đúng tài liệu"] == "—"
+    assert metrics["TỈ LỆ ĐẠT"] == "50%" and metrics["TÌM ĐÚNG TÀI LIỆU"] == "—"
 
 
 def test_app_chat_answer_shows_sources(app_env):
@@ -336,8 +336,8 @@ def test_app_sidebar_shows_tool_mode_and_tracing(app_env, monkeypatch):
     monkeypatch.setenv("AGENT_TOOLS", "mcp")
     monkeypatch.setenv("LANGSMITH_TRACING", "true")
     at = run_app()
-    sidebar = texts(at.sidebar.caption)
-    assert "Công cụ: MCP" in sidebar and "Theo dõi AI: Bật" in sidebar
+    sidebar = "\n".join(texts(at.sidebar.markdown))
+    assert "<span>Công cụ</span><b>MCP</b>" in sidebar and "<span>Theo dõi AI</span><b>Bật</b>" in sidebar
 
 
 def test_app_staff_still_view_only(app_env):
@@ -345,5 +345,6 @@ def test_app_staff_still_view_only(app_env):
     labels = [b.label for b in at.button]
     assert "▶️ Chạy rà soát" not in labels
     assert "🔒 Chỉ quản lý chạy rà soát" in texts(at.caption)
-    sidebar = texts(at.sidebar.caption)
-    assert "Công cụ: Gọi trực tiếp" in sidebar and "Theo dõi AI: Tắt" in sidebar
+    sidebar = "\n".join(texts(at.sidebar.markdown))
+    assert "<b>Gọi trực tiếp</b>" in sidebar and "<span>Theo dõi AI</span><b>Tắt</b>" in sidebar
+    assert "<b>Nhân viên (chỉ xem)</b>" in sidebar
